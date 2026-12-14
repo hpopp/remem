@@ -16,7 +16,7 @@ answer without a database connection.
 struct RouterTest
   test "auth middleware rejects requests before any pool checkout"
     router = Routes.build(
-      broken_pool(),
+      Repo{pool: broken_pool()},
       test_embedder(),
       Option.Some("test-key"),
     )
@@ -38,7 +38,7 @@ struct RouterTest
 
   test "404 answers in the error shape without a pool checkout"
     router = Routes.build(
-      broken_pool(),
+      Repo{pool: broken_pool()},
       test_embedder(),
       Option.Some("test-key"),
     )
@@ -55,7 +55,7 @@ struct RouterTest
 
   test "405 lists the allowed methods in the error shape"
     router = Routes.build(
-      broken_pool(),
+      Repo{pool: broken_pool()},
       test_embedder(),
       Option.Some("test-key"),
     )
@@ -73,7 +73,7 @@ struct RouterTest
 
   test "400 answers in the error shape for a malformed path"
     router = Routes.build(
-      broken_pool(),
+      Repo{pool: broken_pool()},
       test_embedder(),
       Option.Some("test-key"),
     )
@@ -90,7 +90,7 @@ struct RouterTest
 
   test "GET /mcp answers 405 and points at POST"
     router = Routes.build(
-      broken_pool(),
+      Repo{pool: broken_pool()},
       test_embedder(),
       Option.Some("test-key"),
     )
@@ -107,7 +107,7 @@ struct RouterTest
 
   test "GET /health stays exempt from auth and needs no database"
     router = Routes.build(
-      broken_pool(),
+      Repo{pool: broken_pool()},
       test_embedder(),
       Option.Some("test-key"),
     )
@@ -123,7 +123,7 @@ struct RouterTest
 
   test "DELETE /events/:id rejects a non-integer id before pool checkout"
     router = Routes.build(
-      broken_pool(),
+      Repo{pool: broken_pool()},
       test_embedder(),
       Option.Some("test-key"),
     )
@@ -140,7 +140,7 @@ struct RouterTest
 
   test "POST /entities/:name/events rejects malformed occurred_at before pool checkout"
     router = Routes.build(
-      broken_pool(),
+      Repo{pool: broken_pool()},
       test_embedder(),
       Option.Some("test-key"),
     )
@@ -158,7 +158,7 @@ struct RouterTest
 
   test "a body that is not JSON answers 400 before pool checkout"
     router = Routes.build(
-      broken_pool(),
+      Repo{pool: broken_pool()},
       test_embedder(),
       Option.Some("test-key"),
     )
@@ -175,7 +175,7 @@ struct RouterTest
 
   test "a body that is not UTF-8 answers 400 before pool checkout"
     router = Routes.build(
-      broken_pool(),
+      Repo{pool: broken_pool()},
       test_embedder(),
       Option.Some("test-key"),
     )
@@ -192,7 +192,7 @@ struct RouterTest
 
   test "POST /mcp answers a JSON-RPC parse error before pool checkout"
     router = Routes.build(
-      broken_pool(),
+      Repo{pool: broken_pool()},
       test_embedder(),
       Option.Some("test-key"),
     )
@@ -207,36 +207,56 @@ struct RouterTest
     assert text.contains?("-32700"), "the reply should carry the parse error code"
   end
 
+  test "POST /mcp answers initialize and a tool error while the database is down"
+    router = Routes.build(
+      Repo{pool: broken_pool()},
+      test_embedder(),
+      Option.Some("test-key"),
+    )
+
+    body = "{\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"initialize\"}"
+    response = router.dispatch(
+      request_with_headers(Method.Post, "/mcp", body, bearer()),
+    )
+
+    text = try body_text(response)
+
+    assert response.status.code == 200
+    assert text.contains?("protocolVersion"), "initialize should answer without a database: #{text}"
+
+    body = "{\"jsonrpc\": \"2.0\", \"id\": 2, \"method\": \"tools/call\", \"params\": {\"name\": \"list_entities\"}}"
+    response = router.dispatch(
+      request_with_headers(Method.Post, "/mcp", body, bearer()),
+    )
+
+    text = try body_text(response)
+
+    assert response.status.code == 200
+    assert text.contains?("\"isError\":true"), "a tool call should answer a tool error: #{text}"
+    assert text.contains?("no database connection available"), "the tool error should name the cause: #{text}"
+  end
+
   test "search log prune deletes at most the sweep bound"
-    conn = try connect()
-    conn = Migrator.run(conn) rescue e -> fail "migrate: #{e.message()}"
-    conn = try clear_prune_rows(conn)
+    repo = try start_repo()
+    try clear_prune_rows(repo)
 
     for i in Range{start: 0, stop: 2}
-      (conn, outcome) = conn.query("""
+      _ = repo.execute("""
       INSERT INTO search_log (query, created_at)
       VALUES ('itest-prune', now() - interval '100 days')
-      """)
-
-      match outcome
-        Result.Err(e) -> fail "seed: #{e.message()}"
-        Result.Ok(_) -> ()
-      end
+      """) rescue e -> fail "seed: #{e.message()}"
     end
 
-    (conn, pruned) = SearchLog.prune(conn, 90, 2)
-    first = pruned rescue e -> fail "first prune: #{e.message()}"
+    first = SearchLog.prune(repo, 90, 2)
+      rescue e -> fail "first prune: #{e.message()}"
     assert first == 2
 
-    (conn, pruned) = SearchLog.prune(conn, 90, 2)
-    second = pruned rescue e -> fail "second prune: #{e.message()}"
+    second = SearchLog.prune(repo, 90, 2)
+      rescue e -> fail "second prune: #{e.message()}"
     assert second == 1
 
-    conn = try clear_prune_rows(conn)
-
-    match conn.close()
-      _ -> ()
-    end
+    try clear_prune_rows(repo)
+    _ = repo.pool.stop()
   end
 
   priv fn request(method: Method, path: String, body: String) -> Request
@@ -294,21 +314,43 @@ struct RouterTest
     Embedder{client: Client.start().unwrap(), url: "http://127.0.0.1:1"}
   end
 
-  priv fn connect -> Connection ! Test.Failure
-    config = DbConfig.new("127.0.0.1", 5435, "postgres", "remem")
+  # Runs pending migrations on a dedicated connection, then starts a
+  # `Repo` over a pool of one connection.
+  priv fn start_repo -> Repo ! Test.Failure
+    conn = try connect()
+    migrated = Migrator.run(conn) rescue e -> fail "migrate: #{e.message()}"
+    _ = migrated.close()
 
-    Connection.connect(config)
+    config = db_config()
+
+    create =
+      fn () -> Result<Connection, String>
+        Connection.connect(config).map_err(e -> e.message())
+      end
+
+    pool = Pool.start(
+      PoolConfig{
+        create: create,
+        destroy: Option.Some(fn (db: Connection) -> () _ = db.close() end),
+        size: 1,
+      },
+    )
+      rescue _ -> fail "the pool did not start"
+
+    Repo{pool: pool}
+  end
+
+  priv fn db_config -> DbConfig
+    DbConfig.new("127.0.0.1", 5435, "postgres", "remem")
+  end
+
+  priv fn connect -> Connection ! Test.Failure
+    Connection.connect(db_config())
       rescue e -> fail "connect (is docker compose up?): #{e.message()}"
   end
 
-  priv fn clear_prune_rows(conn: Connection) -> Connection ! Test.Failure
-    (conn, outcome) = conn.query(
-      "DELETE FROM search_log WHERE query = 'itest-prune'",
-    )
-
-    match outcome
-      Result.Err(e) -> fail "cleanup: #{e.message()}"
-      Result.Ok(_) -> conn
-    end
+  priv fn clear_prune_rows(repo: Repo) ! Test.Failure
+    _ = repo.execute("DELETE FROM search_log WHERE query = 'itest-prune'")
+      rescue e -> fail "cleanup: #{e.message()}"
   end
 end

@@ -1,0 +1,55 @@
+alias Pooler.Pool
+alias Postgres.Connection
+alias Postgres.QueryResult
+alias Postgres.Value
+
+@doc """
+The database handle of a store. Each call borrows a pooled connection
+for one statement and returns it before the call returns, so no
+caller holds a `Connection`.
+"""
+struct Repo
+  checkout_ms: Int = 5000
+  pool: Pool<Connection>
+
+  @doc """
+  Run a statement that changes rows. Return the number of changed
+  rows.
+  """
+  fn execute(self, sql: String, params: List<Value> = []) -> Int ! Error
+    result = try self.query(sql, params)
+    Database.Query.affected_rows(result)
+  end
+
+  @doc """
+  Run a statement and return its result. A wait for a connection
+  longer than `checkout_ms` is `Unavailable`. A unique violation is
+  `Duplicate` and any other driver error is `Database`. The call runs
+  in a `db.query` span.
+  """
+  fn query(self, sql: String, params: List<Value> = []) -> QueryResult ! Error
+    checkout_ms = self.checkout_ms
+    pool = self.pool
+
+    try Trace.span("db.query", fn (span: Trace.Span)
+        span.attribute("db.system", "postgresql")
+        Error.mark_span(span, run(pool, checkout_ms, sql, params))
+      end)
+  end
+
+  priv fn run(
+    pool: Pool<Connection>,
+    checkout_ms: Int,
+    sql: String,
+    params: List<Value>,
+  ) -> QueryResult ! Error
+
+    lease = pool.checkout(checkout_ms)
+      rescue _ -> fail Error.Unavailable("no database connection available")
+
+    (conn, outcome) = lease.resource.execute(sql, params)
+    lease.resource = conn
+    pool.checkin(lease)
+    try Database.Query.result(outcome)
+  end
+end

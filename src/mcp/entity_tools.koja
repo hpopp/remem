@@ -1,6 +1,5 @@
 alias HTTP.Response
 alias JSON.Value as JSONValue
-alias Postgres.Connection
 
 @doc """
 The tools that read and write entities. `search_memory`,
@@ -12,34 +11,27 @@ struct EntityTools
   @doc """
   Search for entities that match a query.
   """
-  fn search(
-    arguments: JSONValue,
-    id: JSONValue,
-    conn: Connection,
-    embedder: Embedder,
-  ) -> (Response, Connection)
+  fn search(arguments: JSONValue, id: JSONValue, repo: Repo, embedder: Embedder)
+    -> Response
 
     query =
       match JSON.get(arguments, "query")
         Option.Some(text: String) when not text.empty?() -> text
-        _ -> return (ToolResult.err(id, "query is required"), conn)
+        _ -> return ToolResult.err(id, "query is required")
       end
 
     limit = JsonUtil.get_int(arguments, "limit").or(MCP.DEFAULT_SEARCH_LIMIT)
 
     if limit < 1 or limit > MCP.MAX_SEARCH_LIMIT
-      return (
-        ToolResult.err(
-          id,
-          "limit must be between 1 and #{MCP.MAX_SEARCH_LIMIT}",
-        ),
-        conn
+      return ToolResult.err(
+        id,
+        "limit must be between 1 and #{MCP.MAX_SEARCH_LIMIT}",
       )
     end
 
     # The log is bookkeeping, so a failed insert never fails the search.
-    (conn, logged) = SearchLog.record(conn, query)
-    logged rescue e -> Log.warn("Search log write failed. #{e.message()}")
+    SearchLog.record(repo, query)
+      rescue e -> Log.warn("Search log write failed. #{e.message()}")
 
     # Embedder down means fuzzy-only ranking, not a failed search.
     embedding =
@@ -54,62 +46,39 @@ struct EntityTools
           Option.None
       end
 
-    (conn, found) = EntityStore.search(conn, query, embedding, limit)
-    (ToolResult.render(id, search_payload(query, found)), conn)
+    found = EntityStore.search(repo, query, embedding, limit)
+    ToolResult.render(id, search_payload(query, found))
   end
 
   @doc """
   Fetch one entity with its relations and recent events.
   """
-  fn get(arguments: JSONValue, id: JSONValue, conn: Connection)
-    -> (Response, Connection)
-
+  fn get(arguments: JSONValue, id: JSONValue, repo: Repo) -> Response
     name =
       match JSON.get(arguments, "name")
         Option.Some(text: String) when not text.empty?() -> text
-        _ -> return (ToolResult.err(id, "name is required"), conn)
+        _ -> return ToolResult.err(id, "name is required")
       end
 
-    (conn, found) = EntityStore.find(conn, name)
-
-    entity =
-      match EntityStore.required(found, name)
-        Result.Err(e) -> return (ToolResult.err(id, e.message()), conn)
-        Result.Ok(present) -> present
-      end
-
-    (conn, relations) = RelationStore.for_entity(conn, name)
-
-    relation_list =
-      match relations
-        Result.Err(e) -> return (ToolResult.err(id, e.message()), conn)
-        Result.Ok(list) -> list
-      end
-
-    (conn, events) = EventStore.recent(conn, name, EventStore.RECENT_EVENTS)
-    (ToolResult.render(id, entity_payload(entity, relation_list, events)), conn)
+    ToolResult.render(id, entity_payload(repo, name))
   end
 
   @doc """
   Create an entity.
   """
-  fn create(
-    arguments: JSONValue,
-    id: JSONValue,
-    conn: Connection,
-    embedder: Embedder,
-  ) -> (Response, Connection)
+  fn create(arguments: JSONValue, id: JSONValue, repo: Repo, embedder: Embedder)
+    -> Response
 
     name =
       match JSON.get(arguments, "name")
         Option.Some(text: String) when not text.empty?() -> text
-        _ -> return (ToolResult.err(id, "name is required"), conn)
+        _ -> return ToolResult.err(id, "name is required")
       end
 
     kind =
       match JSON.get(arguments, "type")
         Option.Some(text: String) when not text.empty?() -> text
-        _ -> return (ToolResult.err(id, "type is required"), conn)
+        _ -> return ToolResult.err(id, "type is required")
       end
 
     observations = JsonUtil.distinct(
@@ -118,118 +87,94 @@ struct EntityTools
 
     confirm = JsonUtil.parse_confirm(arguments)
 
-    (conn, created) = EntityStore.create(
-      conn,
-      name,
-      kind,
-      observations,
-      confirm,
-    )
-
-    match created
+    match EntityStore.create(repo, name, kind, observations, confirm)
       Result.Err(e) ->
-        (ToolResult.err(id, e.message()), conn)
+        ToolResult.err(id, e.message())
 
       Result.Ok(pair) ->
         (entity, rows) = pair
-        conn = Embedding.embed_observations(conn, embedder, entity, rows)
-        (ToolResult.ok(id, entity.to_json()), conn)
+        Embedding.embed_observations(repo, embedder, entity, rows)
+        ToolResult.ok(id, entity.to_json())
     end
   end
 
   @doc """
   Rename an entity.
   """
-  fn rename(arguments: JSONValue, id: JSONValue, conn: Connection)
-    -> (Response, Connection)
-
+  fn rename(arguments: JSONValue, id: JSONValue, repo: Repo) -> Response
     name =
       match JSON.get(arguments, "name")
         Option.Some(text: String) when not text.empty?() -> text
-        _ -> return (ToolResult.err(id, "name is required"), conn)
+        _ -> return ToolResult.err(id, "name is required")
       end
 
     new_name =
       match JSON.get(arguments, "new_name")
         Option.Some(text: String) when not text.empty?() -> text
-        _ -> return (ToolResult.err(id, "new_name is required"), conn)
+        _ -> return ToolResult.err(id, "new_name is required")
       end
 
-    (conn, renamed) = EntityStore.rename(conn, name, new_name)
-    (ToolResult.render(id, EntityStore.required(renamed, name)), conn)
+    renamed = EntityStore.rename(repo, name, new_name)
+    ToolResult.render(id, EntityStore.required(renamed, name))
   end
 
   @doc """
   Merge two entities.
   """
-  fn merge(arguments: JSONValue, id: JSONValue, conn: Connection)
-    -> (Response, Connection)
-
+  fn merge(arguments: JSONValue, id: JSONValue, repo: Repo) -> Response
     source =
       match JSON.get(arguments, "source")
         Option.Some(text: String) when not text.empty?() -> text
-        _ -> return (ToolResult.err(id, "source is required"), conn)
+        _ -> return ToolResult.err(id, "source is required")
       end
 
     into =
       match JSON.get(arguments, "into")
         Option.Some(text: String) when not text.empty?() -> text
-        _ -> return (ToolResult.err(id, "into is required"), conn)
+        _ -> return ToolResult.err(id, "into is required")
       end
 
-    (conn, merged) = EntityStore.merge(conn, source, into)
-    (ToolResult.render(id, merged), conn)
+    ToolResult.render(id, EntityStore.merge(repo, source, into))
   end
 
   @doc """
   Fetch a list of entity summaries.
   """
-  fn list(arguments: JSONValue, id: JSONValue, conn: Connection)
-    -> (Response, Connection)
-
+  fn list(arguments: JSONValue, id: JSONValue, repo: Repo) -> Response
     limit = JsonUtil.get_int(arguments, "limit").or(Params.DEFAULT_PAGE_LIMIT)
     offset = JsonUtil.get_int(arguments, "offset").or(0)
 
     if limit < 1 or limit > Params.MAX_PAGE_LIMIT
-      return (
-        ToolResult.err(
-          id,
-          "limit must be between 1 and #{Params.MAX_PAGE_LIMIT}",
-        ),
-        conn
+      return ToolResult.err(
+        id,
+        "limit must be between 1 and #{Params.MAX_PAGE_LIMIT}",
       )
     end
 
     if offset < 0
-      return (ToolResult.err(id, "offset must not be negative"), conn)
+      return ToolResult.err(id, "offset must not be negative")
     end
 
-    (conn, listed) = EntityStore.summaries(conn, limit, offset)
-    (ToolResult.render(id, list_payload(listed)), conn)
+    listed = EntityStore.summaries(repo, limit, offset)
+    ToolResult.render(id, list_payload(listed))
   end
 
   @doc """
   Delete an entity.
   """
-  fn delete(arguments: JSONValue, id: JSONValue, conn: Connection)
-    -> (Response, Connection)
-
+  fn delete(arguments: JSONValue, id: JSONValue, repo: Repo) -> Response
     name =
       match JSON.get(arguments, "name")
         Option.Some(text: String) when not text.empty?() -> text
-        _ -> return (ToolResult.err(id, "name is required"), conn)
+        _ -> return ToolResult.err(id, "name is required")
       end
 
-    (conn, removed) = EntityStore.remove(conn, name)
-
-    (
-      ToolResult.deleted(
-        id,
-        removed,
-        "deleted #{name}",
-        "no entity named #{name}",
-      ),
-      conn
+    removed = EntityStore.remove(repo, name)
+    ToolResult.deleted(
+      id,
+      removed,
+      "deleted #{name}",
+      "no entity named #{name}",
     )
   end
 
@@ -242,15 +187,14 @@ struct EntityTools
     ["query": query, "results": results.to_json()]
   end
 
-  priv fn entity_payload(
-    entity: Entity,
-    relations: List<Relation>,
-    events: Result<Option<List<Event>>, Error>,
-  ) -> JSONValue ! Error
+  priv fn entity_payload(repo: Repo, name: String) -> JSONValue ! Error
+    entity = try EntityStore.required(EntityStore.find(repo, name), name)
+    relations = try RelationStore.for_entity(repo, name)
 
     # The entity was found a moment ago, so `None` means it vanished
     # mid-read. An empty list is the honest answer.
-    recent = try events
+    recent = try EventStore.recent(repo, name, EventStore.RECENT_EVENTS)
+
     [
       "entity": entity.to_json(),
       "relations": relations.to_json(),

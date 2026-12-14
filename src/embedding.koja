@@ -32,30 +32,21 @@ struct Embedding
   is logged, never surfaced, the same as `embed_observations`. The
   REST handler and the MCP tool share this function.
   """
-  fn embed_event(
-    conn: Postgres.Connection,
-    embedder: Embedder,
-    entity: Entity,
-    event: Event,
-  ) -> Postgres.Connection
-
+  fn embed_event(repo: Repo, embedder: Embedder, entity: Entity, event: Event)
     text = event_text(
       entity.name,
       entity.kind,
       event.occurred_at,
       event.content,
     )
-    (conn, outcome) = store_events(conn, embedder, [event.id], [text])
 
-    match outcome
+    match store_events(repo, embedder, [event.id], [text])
       Result.Ok(_) ->
         ()
 
       Result.Err(e) ->
         Log.warn("Embedding an event on #{entity.name} failed. #{e.message()}")
     end
-
-    conn
   end
 
   @doc """
@@ -65,14 +56,14 @@ struct Embedding
   tools share this function.
   """
   fn embed_observations(
-    conn: Postgres.Connection,
+    repo: Repo,
     embedder: Embedder,
     entity: Entity,
     rows: List<(Int, String)>,
-  ) -> Postgres.Connection
+  )
 
     if rows.empty?()
-      return conn
+      return
     end
 
     ids: List<Int> = List.new()
@@ -84,17 +75,13 @@ struct Embedding
       texts = texts.append(observation_text(entity.name, entity.kind, content))
     end
 
-    (conn, outcome) = store_observations(conn, embedder, ids, texts)
-
-    match outcome
+    match store_observations(repo, embedder, ids, texts)
       Result.Ok(_) ->
         ()
 
       Result.Err(e) ->
         Log.warn("Embedding #{entity.name} failed. #{e.message()}")
     end
-
-    conn
   end
 
   @doc """
@@ -102,19 +89,14 @@ struct Embedding
   matching id. Return the number of updated rows.
   """
   fn store_observations(
-    conn: Postgres.Connection,
+    repo: Repo,
     embedder: Embedder,
     ids: List<Int>,
     texts: List<String>,
-  ) -> (Postgres.Connection, Result<Int, Error>)
+  ) -> Int ! Error
 
-    vectors =
-      match embedder.embed_many(texts)
-        Result.Err(e) -> return (conn, Result.Err(e))
-        Result.Ok(list) -> list
-      end
-
-    EntityStore.set_observation_embeddings(conn, ids, vectors)
+    vectors = try embedder.embed_many(texts)
+    try EntityStore.set_observation_embeddings(repo, ids, vectors)
   end
 
   @doc """
@@ -122,18 +104,13 @@ struct Embedding
   id. Return the number of updated rows.
   """
   fn store_events(
-    conn: Postgres.Connection,
+    repo: Repo,
     embedder: Embedder,
     ids: List<Int>,
     texts: List<String>,
-  ) -> (Postgres.Connection, Result<Int, Error>)
+  ) -> Int ! Error
 
-    vectors =
-      match embedder.embed_many(texts)
-        Result.Err(e) -> return (conn, Result.Err(e))
-        Result.Ok(list) -> list
-      end
-
-    EventStore.set_embeddings(conn, ids, vectors)
+    vectors = try embedder.embed_many(texts)
+    try EventStore.set_embeddings(repo, ids, vectors)
   end
 end

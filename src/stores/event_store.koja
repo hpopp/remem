@@ -1,5 +1,4 @@
 alias JSON.Value as JSONValue
-alias Postgres.Connection
 alias Postgres.QueryResult
 alias Postgres.Value
 
@@ -43,11 +42,10 @@ struct PendingEvent
 end
 
 @doc """
-Data-access layer over the `events` table. Follows `EntityStore`:
-every operation threads the Postgres `Connection` through and returns
-it alongside the outcome. Event mutations touch the owning entity's
-`updated_at`. Embeddings bind as pgvector text literals through
-`$n::vector`.
+Data-access layer over the `events` table. Each function runs its
+statements through a `Repo` and fails with `Error`. Event mutations
+touch the owning entity's `updated_at`. Embeddings bind as pgvector
+text literals through `$n::vector`.
 """
 struct EventStore
   @doc """
@@ -63,28 +61,19 @@ struct EventStore
   name.
   """
   fn add(
-    conn: Connection,
+    repo: Repo,
     name: String,
     content: String,
     occurred_at: Option<DateTime>,
-  ) -> (Connection, Result<Option<(Event, Entity)>, Error>)
-
-    (conn, touched) = EntityStore.touch(conn, name)
+  ) -> Option<(Event, Entity)> ! Error
 
     entity_id =
-      match touched
-        Result.Err(e) ->
-          return (conn, Result.Err(e))
-
-        Result.Ok(Option.None) ->
-          missing: Option<(Event, Entity)> = Option.None
-          return (conn, Result.Ok(missing))
-
-        Result.Ok(Option.Some(id)) ->
-          id
+      match try EntityStore.touch(repo, name)
+        Option.None -> return Option.None
+        Option.Some(id) -> id
       end
 
-    (conn, outcome) = conn.execute("""
+    result = try repo.query("""
       INSERT INTO events (entity_id, content, occurred_at)
       VALUES ($1, $2, COALESCE($3::timestamptz, now()))
       RETURNING id, content, occurred_at::text,
@@ -96,16 +85,15 @@ struct EventStore
       ])
 
     event =
-      match inserted_event(outcome)
-        Result.Err(e) -> return (conn, Result.Err(e))
-        Result.Ok(present) -> present
+      match result.rows.get(0)
+        Option.Some(row) -> try row_to_event(row)
+        Option.None -> fail Error.Database("insert returned no row")
       end
 
-    (conn, found) = EntityStore.find(conn, name)
-
-    match owner(found, name)
-      Result.Err(e) -> (conn, Result.Err(e))
-      Result.Ok(entity) -> (conn, Result.Ok(Option.Some((event, entity))))
+    # `add` just touched the entity, so a miss is a database error.
+    match try EntityStore.find(repo, name)
+      Option.Some(entity) -> Option.Some((event, entity))
+      Option.None -> fail Error.Database("entity #{name} vanished mid-write")
     end
   end
 
@@ -114,24 +102,13 @@ struct EventStore
   `occurred_at` first, or `None` for an unknown name. `limit` is
   validated by the caller.
   """
-  fn recent(conn: Connection, name: String, limit: Int)
-    -> (Connection, Result<Option<List<Event>>, Error>)
-
-    (conn, found) = entity_id(conn, name)
-
-    match found
-      Result.Err(e) ->
-        return (conn, Result.Err(e))
-
-      Result.Ok(Option.None) ->
-        missing: Option<List<Event>> = Option.None
-        return (conn, Result.Ok(missing))
-
-      Result.Ok(Option.Some(_)) ->
-        ()
+  fn recent(repo: Repo, name: String, limit: Int) -> Option<List<Event>> ! Error
+    match try entity_id(repo, name)
+      Option.None -> return Option.None
+      Option.Some(_) -> ()
     end
 
-    (conn, outcome) = conn.execute("""
+    result = try repo.query("""
       SELECT v.id, v.content, v.occurred_at::text,
         v.created_at::text, v.updated_at::text
       FROM events v
@@ -141,18 +118,15 @@ struct EventStore
       LIMIT $2
       """, [Value.string(name), Value.int(limit)])
 
-    match events_from(outcome)
-      Result.Err(e) -> (conn, Result.Err(e))
-      Result.Ok(events) -> (conn, Result.Ok(Option.Some(events)))
-    end
+    Option.Some(try events_from(result))
   end
 
   @doc """
   Delete an event by id and touch its entity. Return `true` when a
   row was removed.
   """
-  fn remove(conn: Connection, id: Int) -> (Connection, Result<Bool, Error>)
-    (conn, outcome) = conn.execute("""
+  fn remove(repo: Repo, id: Int) -> Bool ! Error
+    changed = try repo.execute("""
       WITH removed AS (
         DELETE FROM events WHERE id = $1 RETURNING entity_id
       )
@@ -160,7 +134,7 @@ struct EventStore
       WHERE id IN (SELECT entity_id FROM removed)
       """, [Value.int(id)])
 
-    (conn, Database.Query.changed(outcome))
+    changed > 0
   end
 
   @doc """
@@ -168,8 +142,8 @@ struct EventStore
   statement. `ids` and `vectors` pair up by position. Rows deleted
   mid-flight are skipped. Return the number of updated rows.
   """
-  fn set_embeddings(conn: Connection, ids: List<Int>, vectors: List<String>)
-    -> (Connection, Result<Int, Error>)
+  fn set_embeddings(repo: Repo, ids: List<Int>, vectors: List<String>)
+    -> Int ! Error
 
     pairs: List<JSONValue> = List.new()
 
@@ -180,24 +154,20 @@ struct EventStore
       pairs = pairs.append(pair)
     end
 
-    (conn, outcome) = conn.execute("""
+    try repo.execute("""
       UPDATE events v
       SET embedding = p.embedding::vector
       FROM jsonb_to_recordset($1::jsonb) AS p(id bigint, embedding text)
       WHERE v.id = p.id
       """, [Value.string(JSON.encode(pairs))])
-
-    (conn, Database.Query.affected_rows(outcome))
   end
 
   @doc """
   Return up to `limit` events with no embedding yet, oldest first,
   with their entity's name and type. The backfill drains this.
   """
-  fn unembedded(conn: Connection, limit: Int)
-    -> (Connection, Result<List<PendingEvent>, Error>)
-
-    (conn, outcome) = conn.execute("""
+  fn unembedded(repo: Repo, limit: Int) -> List<PendingEvent> ! Error
+    result = try repo.query("""
       SELECT v.id, e.name, e.type, v.content, v.occurred_at::text
       FROM events v
       JOIN entities e ON e.id = v.entity_id
@@ -206,88 +176,46 @@ struct EventStore
       LIMIT $1
       """, [Value.int(limit)])
 
-    (conn, pending_from(outcome))
+    try pending_from(result)
   end
 
   @doc """
   Clear every event embedding an entity holds, so the backfill
   recomputes them under a new name.
   """
-  fn clear_embeddings(conn: Connection, entity_id: Int)
-    -> (Connection, Result<(), Error>)
-
-    (conn, outcome) = conn.execute(
+  fn clear_embeddings(repo: Repo, entity_id: Int) ! Error
+    _ = try repo.execute(
       "UPDATE events SET embedding = NULL WHERE entity_id = $1",
       [Value.int(entity_id)],
     )
-
-    (conn, Database.Query.done(outcome))
   end
 
   # Resolves a name to its id without touching the entity, for reads.
-  priv fn entity_id(conn: Connection, name: String)
-    -> (Connection, Result<Option<Int>, Error>)
-
-    (conn, outcome) = conn.execute(
+  priv fn entity_id(repo: Repo, name: String) -> Option<Int> ! Error
+    result = try repo.query(
       "SELECT id FROM entities WHERE name = $1",
       [Value.string(name)],
     )
 
-    (conn, first_id(outcome))
-  end
-
-  # The id in the first row, or `None` when there is no row.
-  priv fn first_id(outcome: Result<QueryResult, Postgres.Error>)
-    -> Option<Int> ! Error
-
-    qr = try Database.Query.result(outcome)
-    qr.rows.get(0).map(row -> Database.Row.int_at(row, 0))
-  end
-
-  # The event an INSERT ... RETURNING produced.
-  priv fn inserted_event(outcome: Result<QueryResult, Postgres.Error>)
-    -> Event ! Error
-
-    qr = try Database.Query.result(outcome)
-
-    match qr.rows.get(0)
-      Option.Some(row) -> try row_to_event(row)
-      Option.None -> fail Error.Database("insert returned no row")
-    end
-  end
-
-  # The entity `add` just touched, so a miss is a database error.
-  priv fn owner(found: Result<Option<Entity>, Error>, name: String)
-    -> Entity ! Error
-
-    match try found
-      Option.Some(entity) -> entity
-      Option.None -> fail Error.Database("entity #{name} vanished mid-write")
-    end
+    result.rows.get(0).map(row -> Database.Row.int_at(row, 0))
   end
 
   # Row mapping can fail on an unreadable timestamp, so these loop
   # with `try` instead of mapping.
-  priv fn events_from(outcome: Result<QueryResult, Postgres.Error>)
-    -> List<Event> ! Error
-
-    qr = try Database.Query.result(outcome)
+  priv fn events_from(result: QueryResult) -> List<Event> ! Error
     events: List<Event> = List.new()
 
-    for row in qr.rows
+    for row in result.rows
       events = events.append(try row_to_event(row))
     end
 
     events
   end
 
-  priv fn pending_from(outcome: Result<QueryResult, Postgres.Error>)
-    -> List<PendingEvent> ! Error
-
-    qr = try Database.Query.result(outcome)
+  priv fn pending_from(result: QueryResult) -> List<PendingEvent> ! Error
     pending: List<PendingEvent> = List.new()
 
-    for row in qr.rows
+    for row in result.rows
       pending = pending.append(
         PendingEvent{
           content: Database.Row.text_at(row, 3),

@@ -128,9 +128,8 @@ end
 
 @doc """
 Data-access layer over the `entities` and `observations` tables.
-Every operation threads the Postgres `Connection` through and returns
-it alongside the outcome, so callers rebind. Driver errors wrap into
-the package `Error` at this boundary.
+Each function runs its statements through a `Repo` and fails with
+`Error`. Only the transaction in `merge` holds a `Connection`.
 
 Reads aggregate an entity's observation rows into one JSON column
 (`json_agg`), and observation writes bind as `$n::jsonb` parameters,
@@ -175,102 +174,89 @@ struct EntityStore
   `Duplicate` naming the matches.
   """
   fn create(
-    conn: Connection,
+    repo: Repo,
     name: String,
     kind: String,
     observations: List<String>,
     confirm: Bool,
-  ) -> (Connection, Result<(Entity, List<(Int, String)>), Error>)
+  ) -> (Entity, List<(Int, String)>) ! Error
 
-    (conn, guarded) = guard_similar(conn, name, confirm)
-
-    match guarded
-      Result.Err(e) -> return (conn, Result.Err(e))
-      Result.Ok(_) -> ()
+    if not confirm
+      try guard_similar(repo, name)
     end
 
-    (conn, outcome) = conn.execute(
+    result = repo.query(
       "INSERT INTO entities (name, type) VALUES ($1, $2) RETURNING id",
       [Value.string(name), Value.string(kind)],
     )
+      rescue e -> fail e.duplicate_as("entity #{name} already exists")
 
     entity_id =
-      match inserted_id(outcome, "entity #{name} already exists")
-        Result.Err(e) -> return (conn, Result.Err(e))
-        Result.Ok(id) -> id
+      match result.rows.get(0)
+        Option.Some(row) -> Database.Row.int_at(row, 0)
+        Option.None -> fail Error.Database("insert returned no row")
       end
 
     # An empty observations list inserts zero rows, so no branch.
-    (conn, inserted) = insert_observations(conn, entity_id, observations)
-
-    rows =
-      match inserted
-        Result.Err(e) -> return (conn, Result.Err(e))
-        Result.Ok(list) -> list
-      end
-
-    (conn, found) = require_entity(conn, name)
-
-    match found
-      Result.Err(e) -> (conn, Result.Err(e))
-      Result.Ok(entity) -> (conn, Result.Ok((entity, rows)))
-    end
+    rows = try insert_observations(repo, entity_id, observations)
+    entity = try require_entity(repo, name)
+    (entity, rows)
   end
 
   @doc """
   Find one entity by name.
   """
-  fn find(conn: Connection, name: String)
-    -> (Connection, Result<Option<Entity>, Error>)
-
-    (conn, outcome) = conn.execute(
+  fn find(repo: Repo, name: String) -> Option<Entity> ! Error
+    result = try repo.query(
       "#{select_sql()} WHERE e.name = $1 GROUP BY e.id",
       [Value.string(name)],
     )
 
-    (conn, first_entity(outcome))
+    match result.rows.get(0)
+      Option.None -> Option.None
+      Option.Some(row) -> Option.Some(try row_to_entity(row))
+    end
   end
 
   @doc """
   Return one page of entity summaries, most observations first.
-  `limit` and `offset` are validated by the router, so they
-  interpolate as plain integers.
+  `limit` and `offset` are validated by the caller.
   """
-  fn summaries(conn: Connection, limit: Int, offset: Int)
-    -> (Connection, Result<List<EntitySummary>, Error>)
+  fn summaries(repo: Repo, limit: Int, offset: Int)
+    -> List<EntitySummary> ! Error
 
-    (conn, outcome) = conn.query("""
-    SELECT e.name, e.type, count(o.id)::int8,
-      e.created_at::text, e.updated_at::text
-    FROM entities e
-    LEFT JOIN observations o ON o.entity_id = e.id
-    GROUP BY e.id
-    ORDER BY count(o.id) DESC, e.name
-    LIMIT #{limit} OFFSET #{offset}
-    """)
+    result = try repo.query("""
+      SELECT e.name, e.type, count(o.id)::int8,
+        e.created_at::text, e.updated_at::text
+      FROM entities e
+      LEFT JOIN observations o ON o.entity_id = e.id
+      GROUP BY e.id
+      ORDER BY count(o.id) DESC, e.name
+      LIMIT $1 OFFSET $2
+      """, [Value.int(limit), Value.int(offset)])
 
-    (conn, summaries_from(outcome))
+    try summaries_from(result)
   end
 
   @doc """
   Return every entity, oldest first, for `GET /graph`.
   """
-  fn all(conn: Connection) -> (Connection, Result<List<Entity>, Error>)
-    (conn, outcome) = conn.query("#{select_sql()} GROUP BY e.id ORDER BY e.id")
-    (conn, entities_from(outcome))
+  fn all(repo: Repo) -> List<Entity> ! Error
+    result = try repo.query("#{select_sql()} GROUP BY e.id ORDER BY e.id")
+    try entities_from(result)
   end
 
   @doc """
   Delete an entity by name. Return `true` when a row was removed.
   Observations, events, and relations cascade in the database.
   """
-  fn remove(conn: Connection, name: String) -> (Connection, Result<Bool, Error>)
-    (conn, outcome) = conn.execute(
+  fn remove(repo: Repo, name: String) -> Bool ! Error
+    changed = try repo.execute(
       "DELETE FROM entities WHERE name = $1",
       [Value.string(name)],
     )
 
-    (conn, Database.Query.changed(outcome))
+    changed > 0
   end
 
   @doc """
@@ -280,42 +266,24 @@ struct EntityStore
   backfill recomputes them. Return the entity, or `None` for an
   unknown name. A taken name fails with `Duplicate`.
   """
-  fn rename(conn: Connection, name: String, new_name: String)
-    -> (Connection, Result<Option<Entity>, Error>)
+  fn rename(repo: Repo, name: String, new_name: String)
+    -> Option<Entity> ! Error
 
-    (conn, outcome) = conn.execute(
+    result = repo.query(
       "UPDATE entities SET name = $2, updated_at = now() WHERE name = $1 RETURNING id",
       [Value.string(name), Value.string(new_name)],
     )
+      rescue e -> fail e.duplicate_as("entity #{new_name} already exists")
 
     entity_id =
-      match returned_id(outcome, "entity #{new_name} already exists")
-        Result.Err(e) ->
-          return (conn, Result.Err(e))
-
-        Result.Ok(Option.None) ->
-          missing: Option<Entity> = Option.None
-          return (conn, Result.Ok(missing))
-
-        Result.Ok(Option.Some(id)) ->
-          id
+      match result.rows.get(0)
+        Option.None -> return Option.None
+        Option.Some(row) -> Database.Row.int_at(row, 0)
       end
 
-    (conn, cleared) = clear_embeddings(conn, entity_id)
-
-    match cleared
-      Result.Err(e) -> return (conn, Result.Err(e))
-      Result.Ok(_) -> ()
-    end
-
-    (conn, cleared) = EventStore.clear_embeddings(conn, entity_id)
-
-    match cleared
-      Result.Err(e) -> return (conn, Result.Err(e))
-      Result.Ok(_) -> ()
-    end
-
-    find(conn, new_name)
+    try clear_embeddings(repo, entity_id)
+    try EventStore.clear_embeddings(repo, entity_id)
+    try find(repo, new_name)
   end
 
   @doc """
@@ -328,56 +296,20 @@ struct EntityStore
   `Validation` when the names match and `NotFound` when either is
   unknown. Return the target entity.
   """
-  fn merge(conn: Connection, source: String, into: String)
-    -> (Connection, Result<Entity, Error>)
-
+  fn merge(repo: Repo, source: String, into: String) -> Entity ! Error
     if source == into
-      return (
-        conn,
-        Result.Err(Error.Validation("cannot merge an entity into itself"))
-      )
+      fail Error.Validation("cannot merge an entity into itself")
     end
 
-    (conn, found) = require_id(conn, source)
+    source_id = try require_id(repo, source)
+    target_id = try require_id(repo, into)
 
-    source_id =
-      match found
-        Result.Err(e) -> return (conn, Result.Err(e))
-        Result.Ok(id) -> id
-      end
+    try Database.with_connection(
+      repo.pool,
+      conn -> merge_transaction(conn, source_id, target_id),
+    )
 
-    (conn, found) = require_id(conn, into)
-
-    target_id =
-      match found
-        Result.Err(e) -> return (conn, Result.Err(e))
-        Result.Ok(id) -> id
-      end
-
-    (conn, began) = exec(conn, "BEGIN", List.new())
-
-    match began
-      Result.Err(e) -> return (conn, Result.Err(e))
-      Result.Ok(_) -> ()
-    end
-
-    (conn, merged) = run_merge(conn, source_id, target_id)
-
-    match merged
-      Result.Err(e) ->
-        (conn, _) = exec(conn, "ROLLBACK", List.new())
-        return (conn, Result.Err(e))
-
-      Result.Ok(_) ->
-        ()
-    end
-
-    (conn, committed) = exec(conn, "COMMIT", List.new())
-
-    match committed
-      Result.Err(e) -> (conn, Result.Err(e))
-      Result.Ok(_) -> require_entity(conn, into)
-    end
+    try require_entity(repo, into)
   end
 
   @doc """
@@ -386,41 +318,18 @@ struct EntityStore
   entity's `updated_at`. Return the updated entity with the inserted
   `(id, content)` rows, or `None` for an unknown name.
   """
-  fn add_observations(
-    conn: Connection,
-    name: String,
-    observations: List<String>,
-  ) -> (Connection, Result<Option<(Entity, List<(Int, String)>)>, Error>)
-
-    (conn, touched) = touch(conn, name)
+  fn add_observations(repo: Repo, name: String, observations: List<String>)
+    -> Option<(Entity, List<(Int, String)>)> ! Error
 
     entity_id =
-      match touched
-        Result.Err(e) ->
-          return (conn, Result.Err(e))
-
-        Result.Ok(Option.None) ->
-          missing: Option<(Entity, List<(Int, String)>)> = Option.None
-          return (conn, Result.Ok(missing))
-
-        Result.Ok(Option.Some(id)) ->
-          id
+      match try touch(repo, name)
+        Option.None -> return Option.None
+        Option.Some(id) -> id
       end
 
-    (conn, inserted) = insert_observations(conn, entity_id, observations)
-
-    rows =
-      match inserted
-        Result.Err(e) -> return (conn, Result.Err(e))
-        Result.Ok(list) -> list
-      end
-
-    (conn, found) = require_entity(conn, name)
-
-    match found
-      Result.Err(e) -> (conn, Result.Err(e))
-      Result.Ok(entity) -> (conn, Result.Ok(Option.Some((entity, rows))))
-    end
+    rows = try insert_observations(repo, entity_id, observations)
+    entity = try require_entity(repo, name)
+    Option.Some((entity, rows))
   end
 
   @doc """
@@ -428,37 +337,22 @@ struct EntityStore
   touch the entity's `updated_at`. Return the updated entity, or
   `None` for an unknown name.
   """
-  fn remove_observations(
-    conn: Connection,
-    name: String,
-    observations: List<String>,
-  ) -> (Connection, Result<Option<Entity>, Error>)
-
-    (conn, touched) = touch(conn, name)
+  fn remove_observations(repo: Repo, name: String, observations: List<String>)
+    -> Option<Entity> ! Error
 
     entity_id =
-      match touched
-        Result.Err(e) ->
-          return (conn, Result.Err(e))
-
-        Result.Ok(Option.None) ->
-          missing: Option<Entity> = Option.None
-          return (conn, Result.Ok(missing))
-
-        Result.Ok(Option.Some(id)) ->
-          id
+      match try touch(repo, name)
+        Option.None -> return Option.None
+        Option.Some(id) -> id
       end
 
-    (conn, deleted) = exec(conn, """
+    _ = try repo.execute("""
       DELETE FROM observations
       WHERE entity_id = $1
         AND content IN (SELECT jsonb_array_elements_text($2::jsonb))
       """, [Value.int(entity_id), Value.string(JSON.encode(observations))])
 
-    match deleted
-      Result.Err(e) -> (conn, Result.Err(e))
-      Result.Ok(_) -> find(conn, name)
-    end
+    try find(repo, name)
   end
 
   @doc """
@@ -467,10 +361,10 @@ struct EntityStore
   mid-flight are skipped. Return the number of updated rows.
   """
   fn set_observation_embeddings(
-    conn: Connection,
+    repo: Repo,
     ids: List<Int>,
     vectors: List<String>,
-  ) -> (Connection, Result<Int, Error>)
+  ) -> Int ! Error
 
     pairs: List<JSONValue> = List.new()
 
@@ -481,24 +375,20 @@ struct EntityStore
       pairs = pairs.append(pair)
     end
 
-    (conn, outcome) = conn.execute("""
+    try repo.execute("""
       UPDATE observations o
       SET embedding = v.embedding::vector
       FROM jsonb_to_recordset($1::jsonb) AS v(id bigint, embedding text)
       WHERE o.id = v.id
       """, [Value.string(JSON.encode(pairs))])
-
-    (conn, Database.Query.affected_rows(outcome))
   end
 
   @doc """
   Return up to `limit` observations with no embedding yet, oldest
   first, with their entity's name and type. The backfill drains this.
   """
-  fn unembedded(conn: Connection, limit: Int)
-    -> (Connection, Result<List<PendingObservation>, Error>)
-
-    (conn, outcome) = conn.execute("""
+  fn unembedded(repo: Repo, limit: Int) -> List<PendingObservation> ! Error
+    result = try repo.query("""
       SELECT o.id, e.name, e.type, o.content
       FROM observations o
       JOIN entities e ON e.id = o.entity_id
@@ -507,7 +397,7 @@ struct EntityStore
       LIMIT $1
       """, [Value.int(limit)])
 
-    (conn, pending_from(outcome))
+    pending_from(result)
   end
 
   @doc """
@@ -515,17 +405,15 @@ struct EntityStore
   is trigram-similar or equal ignoring case. The near-duplicate guard
   uses the result.
   """
-  fn similar_names(conn: Connection, name: String)
-    -> (Connection, Result<List<String>, Error>)
-
-    (conn, outcome) = conn.execute("""
+  fn similar_names(repo: Repo, name: String) -> List<String> ! Error
+    result = try repo.query("""
       SELECT name FROM entities
       WHERE name % $1 OR lower(name) = lower($1)
       ORDER BY similarity(name, $1) DESC
       LIMIT #{EntityStore.SIMILAR_LIMIT}
       """, [Value.string(name)])
 
-    (conn, names_from(outcome))
+    result.rows.map(row -> Database.Row.text_at(row, 0))
   end
 
   @doc """
@@ -537,26 +425,21 @@ struct EntityStore
   observations. Without an embedding (embedder down), trigram ranking
   runs alone. `limit` counts entities.
   """
-  fn search(
-    conn: Connection,
-    query: String,
-    embedding: Option<String>,
-    limit: Int,
-  ) -> (Connection, Result<List<SearchResult>, Error>)
+  fn search(repo: Repo, query: String, embedding: Option<String>, limit: Int)
+    -> List<SearchResult> ! Error
 
-    (conn, outcome) =
+    result =
       match embedding
         Option.Some(vector) ->
-          conn.execute(
+          try repo.query(
             hybrid_sql(),
             [Value.string(vector), Value.string(query), Value.int(limit)],
           )
-
         Option.None ->
-          conn.execute(fuzzy_sql(), [Value.string(query), Value.int(limit)])
+          try repo.query(fuzzy_sql(), [Value.string(query), Value.int(limit)])
       end
 
-    (conn, results_from(outcome))
+    results_from(result)
   end
 
   # Result columns: name, type, matching observations JSON, score.
@@ -623,8 +506,35 @@ struct EntityStore
     """
   end
 
+  # Runs the merge statements in one transaction. A transaction needs
+  # one connection from BEGIN to COMMIT, so this function holds a
+  # `Connection` where the others use a `Repo`.
+  priv fn merge_transaction(conn: Connection, source_id: Int, target_id: Int)
+    -> (Connection, Result<(), Error>)
+
+    (conn, began) = exec(conn, "BEGIN", List.new())
+
+    match began
+      Result.Err(e) -> return (conn, Result.Err(e))
+      Result.Ok(_) -> ()
+    end
+
+    (conn, merged) = run_merge(conn, source_id, target_id)
+
+    match merged
+      Result.Err(e) ->
+        (conn, _) = exec(conn, "ROLLBACK", List.new())
+        return (conn, Result.Err(e))
+
+      Result.Ok(_) ->
+        ()
+    end
+
+    exec(conn, "COMMIT", List.new())
+  end
+
   # The statements inside a merge transaction. Any failure returns
-  # early so `merge` can roll back.
+  # early so `merge_transaction` can roll back.
   priv fn run_merge(conn: Connection, source_id: Int, target_id: Int)
     -> (Connection, Result<(), Error>)
 
@@ -681,37 +591,28 @@ struct EntityStore
   # Inserts observation rows, skipping ones the entity already holds,
   # and returns the rows that landed.
   priv fn insert_observations(
-    conn: Connection,
+    repo: Repo,
     entity_id: Int,
     observations: List<String>,
-  ) -> (Connection, Result<List<(Int, String)>, Error>)
+  ) -> List<(Int, String)> ! Error
 
-    (conn, outcome) = conn.execute("""
+    result = try repo.query("""
       INSERT INTO observations (entity_id, content)
       SELECT $1, t.x FROM jsonb_array_elements_text($2::jsonb) AS t(x)
       ON CONFLICT (entity_id, content) DO NOTHING
       RETURNING id, content
       """, [Value.int(entity_id), Value.string(JSON.encode(observations))])
 
-    (conn, inserted_rows(outcome))
+    result.rows.map(row -> (
+      Database.Row.int_at(row, 0),
+      Database.Row.text_at(row, 1)
+    ))
   end
 
-  # The near-duplicate guard for `create`. Passes when `confirm` is
-  # set or no existing name is close to `name`.
-  priv fn guard_similar(conn: Connection, name: String, confirm: Bool)
-    -> (Connection, Result<(), Error>)
-
-    if confirm
-      return (conn, Result.Ok(()))
-    end
-
-    (conn, similar) = similar_names(conn, name)
-    (conn, no_similar(similar))
-  end
-
-  # Fails with `Duplicate` when the guard found close names.
-  priv fn no_similar(similar: Result<List<String>, Error>) ! Error
-    names = try similar
+  # The near-duplicate guard for `create`. Fails with `Duplicate` when
+  # an existing name is close to `name`.
+  priv fn guard_similar(repo: Repo, name: String) ! Error
+    names = try similar_names(repo, name)
 
     if not names.empty?()
       fail Error.Duplicate("similar entities exist: " <>
@@ -721,11 +622,8 @@ struct EntityStore
 
   # Clears every observation embedding an entity holds, so the
   # backfill recomputes them under a new name.
-  priv fn clear_embeddings(conn: Connection, entity_id: Int)
-    -> (Connection, Result<(), Error>)
-
-    exec(
-      conn,
+  priv fn clear_embeddings(repo: Repo, entity_id: Int) ! Error
+    _ = try repo.execute(
       "UPDATE observations SET embedding = NULL WHERE entity_id = $1",
       [Value.int(entity_id)],
     )
@@ -736,15 +634,13 @@ struct EntityStore
   unknown name. Mutations here and in `EventStore` also use this
   function as the existence check.
   """
-  fn touch(conn: Connection, name: String)
-    -> (Connection, Result<Option<Int>, Error>)
-
-    (conn, outcome) = conn.execute(
+  fn touch(repo: Repo, name: String) -> Option<Int> ! Error
+    result = try repo.query(
       "UPDATE entities SET updated_at = now() WHERE name = $1 RETURNING id",
       [Value.string(name)],
     )
 
-    (conn, first_id(outcome))
+    result.rows.get(0).map(row -> Database.Row.int_at(row, 0))
   end
 
   @doc """
@@ -759,26 +655,28 @@ struct EntityStore
   end
 
   # Resolves a name to its id, or `NotFound` for an unknown name.
-  priv fn require_id(conn: Connection, name: String)
-    -> (Connection, Result<Int, Error>)
-
-    (conn, outcome) = conn.execute(
+  priv fn require_id(repo: Repo, name: String) -> Int ! Error
+    result = try repo.query(
       "SELECT id FROM entities WHERE name = $1",
       [Value.string(name)],
     )
 
-    (conn, required_id(outcome, name))
+    match result.rows.get(0)
+      Option.Some(row) -> Database.Row.int_at(row, 0)
+      Option.None -> fail Error.NotFound("no entity named #{name}")
+    end
   end
 
   # Re-reads an entity that is known to exist, converting the
   # impossible miss into a database error.
-  priv fn require_entity(conn: Connection, name: String)
-    -> (Connection, Result<Entity, Error>)
-
-    (conn, found) = find(conn, name)
-    (conn, present(found, name))
+  priv fn require_entity(repo: Repo, name: String) -> Entity ! Error
+    match try find(repo, name)
+      Option.Some(entity) -> entity
+      Option.None -> fail Error.Database("entity #{name} vanished mid-write")
+    end
   end
 
+  # Runs one statement of the merge transaction.
   priv fn exec(conn: Connection, sql: String, params: List<Value>)
     -> (Connection, Result<(), Error>)
 
@@ -786,87 +684,8 @@ struct EntityStore
     (conn, Database.Query.done(outcome))
   end
 
-  # The id an INSERT ... RETURNING id produced. A unique violation
-  # reads as `Duplicate` with the given description.
-  priv fn inserted_id(
-    outcome: Result<QueryResult, Postgres.Error>,
-    duplicate: String,
-  ) -> Int ! Error
-
-    qr = outcome rescue e -> fail Error.from_postgres(e, duplicate)
-
-    match qr.rows.get(0)
-      Option.Some(row) -> Database.Row.int_at(row, 0)
-      Option.None -> fail Error.Database("insert returned no row")
-    end
-  end
-
-  # The id an UPDATE ... RETURNING id produced, or `None` when no row
-  # matched. A unique violation reads as `Duplicate`.
-  priv fn returned_id(
-    outcome: Result<QueryResult, Postgres.Error>,
-    duplicate: String,
-  ) -> Option<Int> ! Error
-
-    qr = outcome rescue e -> fail Error.from_postgres(e, duplicate)
-    qr.rows.get(0).map(row -> Database.Row.int_at(row, 0))
-  end
-
-  # The id in the first row, or `None` when there is no row.
-  priv fn first_id(outcome: Result<QueryResult, Postgres.Error>)
-    -> Option<Int> ! Error
-
-    qr = try Database.Query.result(outcome)
-    qr.rows.get(0).map(row -> Database.Row.int_at(row, 0))
-  end
-
-  # The id in the first row, or `NotFound` when there is no row.
-  priv fn required_id(
-    outcome: Result<QueryResult, Postgres.Error>,
-    name: String,
-  ) -> Int ! Error
-
-    qr = try Database.Query.result(outcome)
-
-    match qr.rows.get(0)
-      Option.Some(row) -> Database.Row.int_at(row, 0)
-      Option.None -> fail Error.NotFound("no entity named #{name}")
-    end
-  end
-
-  # An entity that a prior step proved exists.
-  priv fn present(found: Result<Option<Entity>, Error>, name: String)
-    -> Entity ! Error
-
-    match try found
-      Option.Some(entity) -> entity
-      Option.None -> fail Error.Database("entity #{name} vanished mid-write")
-    end
-  end
-
-  priv fn inserted_rows(outcome: Result<QueryResult, Postgres.Error>)
-    -> List<(Int, String)> ! Error
-
-    qr = try Database.Query.result(outcome)
-    qr.rows.map(row -> (
-      Database.Row.int_at(row, 0),
-      Database.Row.text_at(row, 1)
-    ))
-  end
-
-  priv fn names_from(outcome: Result<QueryResult, Postgres.Error>)
-    -> List<String> ! Error
-
-    qr = try Database.Query.result(outcome)
-    qr.rows.map(row -> Database.Row.text_at(row, 0))
-  end
-
-  priv fn pending_from(outcome: Result<QueryResult, Postgres.Error>)
-    -> List<PendingObservation> ! Error
-
-    qr = try Database.Query.result(outcome)
-
-    qr.rows.map(row -> PendingObservation{
+  priv fn pending_from(result: QueryResult) -> List<PendingObservation>
+    result.rows.map(row -> PendingObservation{
       content: Database.Row.text_at(row, 3),
       id: Database.Row.int_at(row, 0),
       kind: Database.Row.text_at(row, 2),
@@ -874,12 +693,8 @@ struct EntityStore
     })
   end
 
-  priv fn results_from(outcome: Result<QueryResult, Postgres.Error>)
-    -> List<SearchResult> ! Error
-
-    qr = try Database.Query.result(outcome)
-
-    qr.rows.map(row -> SearchResult{
+  priv fn results_from(result: QueryResult) -> List<SearchResult>
+    result.rows.map(row -> SearchResult{
       kind: Database.Row.text_at(row, 1),
       name: Database.Row.text_at(row, 0),
       observations: JsonUtil.decode_hits(Database.Row.text_at(row, 2)),
@@ -887,39 +702,22 @@ struct EntityStore
     })
   end
 
-  priv fn first_entity(outcome: Result<QueryResult, Postgres.Error>)
-    -> Option<Entity> ! Error
-
-    qr = try Database.Query.result(outcome)
-
-    match qr.rows.get(0)
-      Option.None -> Option.None
-      Option.Some(row) -> Option.Some(try row_to_entity(row))
-    end
-  end
-
   # Row mapping can fail on an unreadable timestamp, so these loop
   # with `try` instead of mapping.
-  priv fn entities_from(outcome: Result<QueryResult, Postgres.Error>)
-    -> List<Entity> ! Error
-
-    qr = try Database.Query.result(outcome)
+  priv fn entities_from(result: QueryResult) -> List<Entity> ! Error
     entities: List<Entity> = List.new()
 
-    for row in qr.rows
+    for row in result.rows
       entities = entities.append(try row_to_entity(row))
     end
 
     entities
   end
 
-  priv fn summaries_from(outcome: Result<QueryResult, Postgres.Error>)
-    -> List<EntitySummary> ! Error
-
-    qr = try Database.Query.result(outcome)
+  priv fn summaries_from(result: QueryResult) -> List<EntitySummary> ! Error
     summaries: List<EntitySummary> = List.new()
 
-    for row in qr.rows
+    for row in result.rows
       summaries = summaries.append(try row_to_summary(row))
     end
 

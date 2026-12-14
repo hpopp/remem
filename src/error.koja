@@ -27,17 +27,28 @@ enum Error
 
   @doc """
   Wrap a driver error. A unique violation (SQLSTATE 23505) becomes
-  `Duplicate` with the given description, everything else `Database`.
+  `Duplicate` with the server text, everything else `Database`.
   """
-  fn from_postgres(e: Postgres.Error, duplicate: String) -> Error
+  fn from_postgres(e: Postgres.Error) -> Error
     match e
       Postgres.Error.Server(server_error) ->
         server_error.code == "23505"
-          ? Error.Duplicate(duplicate)
+          ? Error.Duplicate(e.message())
           : Error.Database(e.message())
 
       _ ->
         Error.Database(e.message())
+    end
+  end
+
+  @doc """
+  Replace the text of a `Duplicate` with `detail`. Return any other
+  error unchanged.
+  """
+  fn duplicate_as(self, detail: String) -> Error
+    match self
+      Error.Duplicate(_) -> Error.Duplicate(detail)
+      _ -> self
     end
   end
 

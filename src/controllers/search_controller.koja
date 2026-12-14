@@ -1,8 +1,6 @@
 alias Trail.Conn
 alias HTTP.Status
 alias JSON.Value as JSONValue
-alias Pooler.Pool
-alias Postgres.Connection
 
 @doc """
 The hybrid search endpoint. Semantic ranking over observations merges
@@ -12,7 +10,7 @@ search.
 """
 struct SearchController
   embedder: Embedder
-  pool: Pool<Connection>
+  repo: Repo
 
   @doc """
   The number of results `GET /search` returns when the request sets
@@ -45,37 +43,26 @@ struct SearchController
       fail Error.Validation("limit must be between 1 and #{SearchController.MAX_LIMIT}")
     end
 
-    embedder = self.embedder
-    results = try Database.with_connection(
-      self.pool,
-      db -> search_db(db, embedder, q, limit),
-    )
+    # The log is bookkeeping and the embedder is best-effort, so
+    # neither failure fails the search.
+    SearchLog.record(self.repo, q)
+      rescue e -> Log.warn("Search log write failed. #{e.message()}")
+
+    embedding =
+      match self.embedder.embed(q)
+        Result.Ok(vector) ->
+          Option.Some(vector)
+
+        Result.Err(e) ->
+          Log.warn(
+            "Embedding failed, search falls back to fuzzy ranking. #{e.message()}",
+          )
+          Option.None
+      end
+
+    results = try EntityStore.search(self.repo, q, embedding, limit)
 
     body: JSONValue = ["query": q, "results": results.to_json()]
     Render.json(c, Status.ok(), body)
   end
-end
-
-# Logs the query, embeds it, and runs the hybrid search. The log is
-# bookkeeping and the embedder is best-effort, so neither failure
-# fails the search.
-priv fn search_db(db: Connection, embedder: Embedder, q: String, limit: Int)
-  -> (Connection, Result<List<SearchResult>, Error>)
-
-  (db, logged) = SearchLog.record(db, q)
-  logged rescue e -> Log.warn("Search log write failed. #{e.message()}")
-
-  embedding =
-    match embedder.embed(q)
-      Result.Ok(vector) ->
-        Option.Some(vector)
-
-      Result.Err(e) ->
-        Log.warn(
-          "Embedding failed, search falls back to fuzzy ranking. #{e.message()}",
-        )
-        Option.None
-    end
-
-  EntityStore.search(db, q, embedding, limit)
 end

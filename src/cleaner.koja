@@ -1,11 +1,9 @@
-alias Pooler.Pool
-alias Postgres.Connection
 alias Process.Step
 alias Process.StopReason
 
 struct Cleaner.Config
   interval_ms: Int
-  pool: Pool<Connection>
+  repo: Repo
 end
 
 @doc """
@@ -17,7 +15,7 @@ never sweep in lockstep with the interval.
 """
 struct Cleaner: Process<Cleaner.Config, (), ()>
   interval_ms: Int
-  pool: Pool<Connection>
+  repo: Repo
 
   # Rows older than this leave the search log. The log feeds relevance
   # and upkeep work, and a quarter's history is plenty for both.
@@ -28,9 +26,6 @@ struct Cleaner: Process<Cleaner.Config, (), ()>
   # Pause between sweeps while draining a backlog. Long enough for
   # request traffic to interleave, short enough to drain quickly.
   priv const DRAIN_DELAY_MS: Int = 100
-  # Checkout budget for a sweep. A busy pool skips the sweep instead
-  # of queueing behind request traffic.
-  priv const CHECKOUT_MS: Int = 1000
 
   @doc """
   Schedule the first sweep at a random time within the interval.
@@ -38,7 +33,7 @@ struct Cleaner: Process<Cleaner.Config, (), ()>
   fn start(config: Cleaner.Config) -> Self ! StopReason
     me: Ref<(), ()> = Ref.self_ref()
     me.send_after((), Random.int(0, config.interval_ms))
-    Cleaner{interval_ms: config.interval_ms, pool: config.pool}
+    Cleaner{interval_ms: config.interval_ms, repo: config.repo}
   end
 
   @doc """
@@ -62,27 +57,22 @@ struct Cleaner: Process<Cleaner.Config, (), ()>
   end
 
   priv fn sweep(self) -> Int
-    match self.pool.checkout(Cleaner.CHECKOUT_MS)
-      Result.Err(_) ->
+    match SearchLog.prune(
+      self.repo,
+      Cleaner.RETENTION_DAYS,
+      Cleaner.SWEEP_LIMIT,
+    )
+      Result.Ok(deleted) ->
+        deleted
+
+      # The pool logs its own failed connection attempts. The next
+      # sweep tries again.
+      Result.Err(Error.Unavailable(_)) ->
         0
 
-      Result.Ok(lease) ->
-        (db, outcome) = SearchLog.prune(
-          lease.resource,
-          Cleaner.RETENTION_DAYS,
-          Cleaner.SWEEP_LIMIT,
-        )
-        lease.resource = db
-        self.pool.checkin(lease)
-
-        match outcome
-          Result.Ok(deleted) ->
-            deleted
-
-          Result.Err(e) ->
-            Log.warn("Search log sweep failed. #{e.message()}")
-            0
-        end
+      Result.Err(e) ->
+        Log.warn("Search log sweep failed. #{e.message()}")
+        0
     end
   end
 end

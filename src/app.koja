@@ -43,7 +43,7 @@ struct App: Process<List<String>, TCPEvent, String>
   fn start(config: List<String>) -> Self ! StopReason
     settings = Config.load()
     Log.configure(Logging.config(settings))
-    pool = try Database.start(settings.database)
+    repo = Repo{pool: try Database.start(settings.database)}
     client = try start_client()
 
     exporter = Exporter.start(
@@ -58,17 +58,17 @@ struct App: Process<List<String>, TCPEvent, String>
     )
 
     embedder = Embedder{client: client, url: settings.embedding_url}
-    router = Routes.build(pool, embedder, settings.api_key)
+    router = Routes.build(repo, embedder, settings.api_key)
 
     _cleaner = spawn Cleaner.start(
-      Cleaner.Config{interval_ms: App.SWEEP_INTERVAL_MS, pool: pool},
+      Cleaner.Config{interval_ms: App.SWEEP_INTERVAL_MS, repo: repo},
     )
 
     _backfill = spawn Backfill.start(
       Backfill.Config{
         embedder: embedder,
         interval_ms: App.BACKFILL_INTERVAL_MS,
-        pool: pool,
+        repo: repo,
       },
     )
 

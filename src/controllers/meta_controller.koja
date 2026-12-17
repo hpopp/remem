@@ -1,9 +1,6 @@
 alias Trail.Conn
-alias HTTP.Response
 alias HTTP.Status
 alias JSON.Value as JSONValue
-alias Pooler.Pool
-alias Postgres.Connection
 
 @doc """
 Service endpoints for liveness, the whole graph, and the MCP
@@ -13,7 +10,7 @@ restart would not repair it.
 """
 struct MetaController
   embedder: Embedder
-  pool: Pool<Connection>
+  repo: Repo
 
   @doc """
   Report that the server is up.
@@ -31,10 +28,17 @@ struct MetaController
   end
 
   @doc """
-  Handle one MCP JSON-RPC message.
+  Handle one MCP JSON-RPC message. A body that is not JSON gets the
+  JSON-RPC parse error, not the REST error shape.
   """
   fn mcp(self, c: Conn) -> Conn
-    self.do_mcp(c) rescue e -> Render.from_error(c, e)
+    match Params.body(c)
+      Result.Err(_) ->
+        Render.http(c, MCP.malformed())
+
+      Result.Ok(root) ->
+        Render.http(c, MCP.handle(root, self.repo, self.embedder))
+    end
   end
 
   @doc """
@@ -50,10 +54,8 @@ struct MetaController
   end
 
   priv fn do_graph(self, c: Conn) -> Conn ! Error
-    (entities, relations) = try Database.with_connection(
-      self.pool,
-      db -> graph_db(db),
-    )
+    entities = try EntityStore.all(self.repo)
+    relations = try RelationStore.all(self.repo)
 
     body: JSONValue = [
       "entities": entities.to_json(),
@@ -61,50 +63,4 @@ struct MetaController
     ]
     Render.json(c, Status.ok(), body)
   end
-
-  # A body that is not JSON gets the JSON-RPC parse error, not the
-  # REST error shape, and takes no database connection.
-  priv fn do_mcp(self, c: Conn) -> Conn ! Error
-    root =
-      match Params.body(c)
-        Result.Err(_) -> return Render.http(c, MCP.malformed())
-        Result.Ok(value) -> value
-      end
-
-    embedder = self.embedder
-    response = try Database.with_connection(
-      self.pool,
-      db -> mcp_db(db, embedder, root),
-    )
-    Render.http(c, response)
-  end
-end
-
-# Reads every entity and relation for `GET /graph`.
-priv fn graph_db(db: Connection)
-  -> (Connection, Result<(List<Entity>, List<Relation>), Error>)
-
-  (db, entities) = EntityStore.all(db)
-
-  entity_list =
-    match entities
-      Result.Err(e) -> return (db, Result.Err(e))
-      Result.Ok(list) -> list
-    end
-
-  (db, relations) = RelationStore.all(db)
-
-  match relations
-    Result.Err(e) -> (db, Result.Err(e))
-    Result.Ok(list) -> (db, Result.Ok((entity_list, list)))
-  end
-end
-
-# Runs one MCP message. `MCP.handle` renders JSON-RPC level errors
-# itself, so the outcome only fails when the pool does.
-priv fn mcp_db(db: Connection, embedder: Embedder, root: JSONValue)
-  -> (Connection, Result<Response, Error>)
-
-  (response, db) = MCP.handle(root, db, embedder)
-  (db, Result.Ok(response))
 end

@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- A request holds a database connection only while a statement runs. It does not hold one while it waits for the embedding server.
+- The `db.query` span covers one statement, so a request can have more than one. The transaction of a merge is one span.
+- While the database is down, a tool call on `POST /mcp` answers a tool error in a 200 response, not a 503. `initialize`, `ping`, and `tools/list` answer as they do while it is up.
+
 ## [0.8.0] - 2026-11-22
 
 ### Added

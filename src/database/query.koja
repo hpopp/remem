@@ -1,32 +1,24 @@
 alias Postgres.QueryResult
 
 @doc """
-Readers for a driver outcome, shared by every store. A store fn
-threads the `Connection` and so cannot use `try`. It runs the query
-and hands the outcome to a `! Error` fn from here, which does.
+Readers for a driver outcome. `Repo` uses them, and so does the code
+that holds a `Connection`, which is the migrator and the merge
+transaction.
 """
 struct Database.Query
   @doc """
-  Unwrap a driver outcome. Wrap a driver error as `Error.Database`.
+  Unwrap a driver outcome. Wrap a driver error with
+  `Error.from_postgres`.
   """
   fn result(outcome: Result<QueryResult, Postgres.Error>) -> QueryResult ! Error
-    outcome rescue e -> fail Error.Database(e.message())
-  end
-
-  @doc """
-  Report whether a DELETE or UPDATE changed at least one row.
-  """
-  fn changed(outcome: Result<QueryResult, Postgres.Error>) -> Bool ! Error
-    qr = try result(outcome)
-    affected(qr.tag) > 0
+    outcome rescue e -> fail Error.from_postgres(e)
   end
 
   @doc """
   Return the row count of an UPDATE or DELETE.
   """
-  fn affected_rows(outcome: Result<QueryResult, Postgres.Error>) -> Int ! Error
-    qr = try result(outcome)
-    affected(qr.tag)
+  fn affected_rows(result: QueryResult) -> Int
+    affected(result.tag)
   end
 
   @doc """

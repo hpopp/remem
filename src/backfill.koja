@@ -1,12 +1,10 @@
-alias Pooler.Pool
-alias Postgres.Connection
 alias Process.Step
 alias Process.StopReason
 
 struct Backfill.Config
   embedder: Embedder
   interval_ms: Int
-  pool: Pool<Connection>
+  repo: Repo
 end
 
 @doc """
@@ -23,7 +21,7 @@ the whole interval.
 struct Backfill: Process<Backfill.Config, (), ()>
   embedder: Embedder
   interval_ms: Int
-  pool: Pool<Connection>
+  repo: Repo
 
   # Observations embedded per pass. Matches the embedder's request
   # batch, so one pass is one call to the embedding server.
@@ -31,9 +29,6 @@ struct Backfill: Process<Backfill.Config, (), ()>
   # Pause between passes while draining a backlog. Long enough for
   # request traffic to interleave, short enough to drain quickly.
   priv const DRAIN_MS: Int = 100
-  # Checkout budget for a pass. A busy pool skips the pass instead of
-  # queueing behind request traffic.
-  priv const CHECKOUT_MS: Int = 1000
 
   @doc """
   Schedule the first pass with no delay.
@@ -44,7 +39,7 @@ struct Backfill: Process<Backfill.Config, (), ()>
     Backfill{
       embedder: config.embedder,
       interval_ms: config.interval_ms,
-      pool: config.pool,
+      repo: config.repo,
     }
   end
 
@@ -76,41 +71,31 @@ struct Backfill: Process<Backfill.Config, (), ()>
   # were updated. Failures log and count as zero, so the next pass
   # waits the full interval.
   priv fn pass(self) -> (Int, Int)
-    match self.pool.checkout(Backfill.CHECKOUT_MS)
-      Result.Err(_) ->
-        (0, 0)
+    observations = embed_pending(self.repo, self.embedder)
+    remaining = Backfill.BATCH - observations
 
-      Result.Ok(lease) ->
-        (db, observations) = embed_pending(lease.resource, self.embedder)
-        remaining = Backfill.BATCH - observations
-        (db, events) = remaining > 0
-          ? embed_pending_events(db, self.embedder, remaining)
-          : (db, 0)
-        lease.resource = db
-        self.pool.checkin(lease)
-        (observations, events)
-    end
+    events = remaining > 0
+      ? embed_pending_events(self.repo, self.embedder, remaining)
+      : 0
+
+    (observations, events)
   end
 end
 
-priv fn embed_pending(db: Connection, embedder: Embedder) -> (Connection, Int)
-  (db, pending) = EntityStore.unembedded(db, Backfill.BATCH)
-
-  # A failed read logs and the pass ends here.
+priv fn embed_pending(repo: Repo, embedder: Embedder) -> Int
+  # A failed read logs and the step ends here.
   rows =
-    match pending
+    match EntityStore.unembedded(repo, Backfill.BATCH)
       Result.Ok(rows) ->
         rows
 
       Result.Err(e) ->
-        Log.warn(
-          "Embedding backfill could not read pending observations. #{e.message()}",
-        )
-        return (db, 0)
+        warn("Embedding backfill could not read pending observations.", e)
+        return 0
     end
 
   if rows.empty?()
-    return (db, 0)
+    return 0
   end
 
   ids = rows.map(row -> row.id)
@@ -120,37 +105,29 @@ priv fn embed_pending(db: Connection, embedder: Embedder) -> (Connection, Int)
     row.content,
   ))
 
-  (db, outcome) = Embedding.store_observations(db, embedder, ids, texts)
-
-  match outcome
+  match Embedding.store_observations(repo, embedder, ids, texts)
     Result.Ok(embedded) ->
-      (db, embedded)
+      embedded
 
     Result.Err(e) ->
-      Log.warn("Embedding backfill failed. #{e.message()}")
-      (db, 0)
+      warn("Embedding backfill failed.", e)
+      0
   end
 end
 
-priv fn embed_pending_events(db: Connection, embedder: Embedder, limit: Int)
-  -> (Connection, Int)
-
-  (db, pending) = EventStore.unembedded(db, limit)
-
+priv fn embed_pending_events(repo: Repo, embedder: Embedder, limit: Int) -> Int
   rows =
-    match pending
+    match EventStore.unembedded(repo, limit)
       Result.Ok(rows) ->
         rows
 
       Result.Err(e) ->
-        Log.warn(
-          "Event embedding backfill could not read pending events. #{e.message()}",
-        )
-        return (db, 0)
+        warn("Event embedding backfill could not read pending events.", e)
+        return 0
     end
 
   if rows.empty?()
-    return (db, 0)
+    return 0
   end
 
   ids = rows.map(row -> row.id)
@@ -161,14 +138,21 @@ priv fn embed_pending_events(db: Connection, embedder: Embedder, limit: Int)
     row.content,
   ))
 
-  (db, outcome) = Embedding.store_events(db, embedder, ids, texts)
-
-  match outcome
+  match Embedding.store_events(repo, embedder, ids, texts)
     Result.Ok(embedded) ->
-      (db, embedded)
+      embedded
 
     Result.Err(e) ->
-      Log.warn("Event embedding backfill failed. #{e.message()}")
-      (db, 0)
+      warn("Event embedding backfill failed.", e)
+      0
+  end
+end
+
+# Logs a failed step. `Unavailable` stays silent, because the pool
+# logs its own failed connection attempts. The next pass tries again.
+priv fn warn(message: String, e: Error)
+  match e
+    Error.Unavailable(_) -> ()
+    _ -> Log.warn("#{message} #{e.message()}")
   end
 end

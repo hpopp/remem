@@ -1,6 +1,5 @@
 alias HTTP.Response
 alias JSON.Value as JSONValue
-alias Postgres.Connection
 
 @doc """
 The `add_observations` and `remove_observations` tools. Both take
@@ -10,46 +9,40 @@ struct ObservationTools
   @doc """
   Add observations to an entity.
   """
-  fn add(
-    arguments: JSONValue,
-    id: JSONValue,
-    conn: Connection,
-    embedder: Embedder,
-  ) -> (Response, Connection)
+  fn add(arguments: JSONValue, id: JSONValue, repo: Repo, embedder: Embedder)
+    -> Response
 
     (name, observations) =
       match args(arguments)
         Result.Ok(parsed) -> parsed
-        Result.Err(message) -> return (ToolResult.err(id, message), conn)
+        Result.Err(message) -> return ToolResult.err(id, message)
       end
 
-    (conn, updated) = EntityStore.add_observations(conn, name, observations)
+    updated = EntityStore.add_observations(repo, name, observations)
 
     match EntityStore.required(updated, name)
       Result.Err(e) ->
-        (ToolResult.err(id, e.message()), conn)
+        ToolResult.err(id, e.message())
 
       Result.Ok(pair) ->
         (entity, rows) = pair
-        conn = Embedding.embed_observations(conn, embedder, entity, rows)
-        (ToolResult.ok(id, entity.to_json()), conn)
+        Embedding.embed_observations(repo, embedder, entity, rows)
+        ToolResult.ok(id, entity.to_json())
     end
   end
 
   @doc """
   Remove observations from an entity.
   """
-  fn remove(arguments: JSONValue, id: JSONValue, conn: Connection)
-    -> (Response, Connection)
-
+  fn remove(arguments: JSONValue, id: JSONValue, repo: Repo) -> Response
     (name, observations) =
       match args(arguments)
         Result.Ok(parsed) -> parsed
-        Result.Err(message) -> return (ToolResult.err(id, message), conn)
+        Result.Err(message) -> return ToolResult.err(id, message)
       end
 
-    (conn, updated) = EntityStore.remove_observations(conn, name, observations)
-    (ToolResult.render(id, EntityStore.required(updated, name)), conn)
+    updated = EntityStore.remove_observations(repo, name, observations)
+    ToolResult.render(id, EntityStore.required(updated, name))
   end
 
   priv fn args(arguments: JSONValue) -> (String, List<String>) ! String

@@ -1,4 +1,3 @@
-alias Postgres.Connection
 alias Postgres.QueryResult
 alias Postgres.Value
 
@@ -39,10 +38,10 @@ struct RelationStore
   `NotFound` when either entity is missing and `Duplicate` when the
   relation already exists.
   """
-  fn create(conn: Connection, from: String, to: String, kind: String)
-    -> (Connection, Result<Relation, Error>)
+  fn create(repo: Repo, from: String, to: String, kind: String)
+    -> Relation ! Error
 
-    (conn, outcome) = conn.execute("""
+    result = try repo.query("""
       INSERT INTO relations (from_entity_id, to_entity_id, type)
       SELECT f.id, t.id, $3
       FROM entities f, entities t
@@ -51,86 +50,69 @@ struct RelationStore
       RETURNING created_at::text, updated_at::text
       """, [Value.string(from), Value.string(to), Value.string(kind)])
 
-    match inserted_relation(outcome, from, to, kind)
-      Result.Err(e) ->
-        (conn, Result.Err(e))
+    match result.rows.get(0)
+      Option.Some(row) ->
+        Relation{
+          created_at: try Database.Row.time(Database.Row.text_at(row, 0)),
+          from: from,
+          kind: kind,
+          to: to,
+          updated_at: try Database.Row.time(Database.Row.text_at(row, 1)),
+        }
 
-      Result.Ok(Option.Some(relation)) ->
-        (conn, Result.Ok(relation))
-
-      Result.Ok(Option.None) ->
+      Option.None ->
         # No row means either an entity is missing (nothing selected)
         # or the relation already exists (conflict skipped).
-        explain_conflict(conn, from, to, kind)
+        try conflict(repo, from, to, kind)
     end
   end
 
   @doc """
   Delete a relation. Return `true` when a row was removed.
   """
-  fn remove(conn: Connection, from: String, to: String, kind: String)
-    -> (Connection, Result<Bool, Error>)
-
-    (conn, outcome) = conn.execute("""
+  fn remove(repo: Repo, from: String, to: String, kind: String) -> Bool ! Error
+    changed = try repo.execute("""
       DELETE FROM relations r
       USING entities f, entities t
       WHERE r.from_entity_id = f.id AND r.to_entity_id = t.id
         AND f.name = $1 AND t.name = $2 AND r.type = $3
       """, [Value.string(from), Value.string(to), Value.string(kind)])
 
-    (conn, Database.Query.changed(outcome))
+    changed > 0
   end
 
   @doc """
   Return every relation, oldest first, for `GET /graph`.
   """
-  fn all(conn: Connection) -> (Connection, Result<List<Relation>, Error>)
-    (conn, outcome) = conn.query(select_sql() <> " ORDER BY r.id")
-    (conn, relations_from(outcome))
+  fn all(repo: Repo) -> List<Relation> ! Error
+    result = try repo.query(select_sql() <> " ORDER BY r.id")
+    try relations_from(result)
   end
 
   @doc """
   Return every relation touching the named entity, oldest first.
   """
-  fn for_entity(conn: Connection, name: String)
-    -> (Connection, Result<List<Relation>, Error>)
-
-    (conn, outcome) = conn.execute(
+  fn for_entity(repo: Repo, name: String) -> List<Relation> ! Error
+    result = try repo.query(
       select_sql() <> " WHERE f.name = $1 OR t.name = $1 ORDER BY r.id",
       [Value.string(name)],
     )
 
-    (conn, relations_from(outcome))
+    try relations_from(result)
   end
 
-  # Distinguishes the two silent outcomes of `create`: a missing
-  # entity (404) versus an existing relation (409).
-  priv fn explain_conflict(
-    conn: Connection,
-    from: String,
-    to: String,
-    kind: String,
-  ) -> (Connection, Result<Relation, Error>)
+  # Tells the two silent outcomes of `create` apart and always fails.
+  # `NotFound` (404) when fewer entities exist than the relation
+  # names, otherwise `Duplicate` (409).
+  priv fn conflict(repo: Repo, from: String, to: String, kind: String)
+    -> Relation ! Error
 
-    (conn, outcome) = conn.execute(
+    result = try repo.query(
       "SELECT count(*)::int8 FROM entities WHERE name = $1 OR name = $2",
       [Value.string(from), Value.string(to)],
     )
 
-    (conn, conflict(outcome, from, to, kind))
-  end
-
-  # Always fails. `NotFound` when fewer entities exist than the
-  # relation names, otherwise `Duplicate`.
-  priv fn conflict(
-    outcome: Result<QueryResult, Postgres.Error>,
-    from: String,
-    to: String,
-    kind: String,
-  ) -> Relation ! Error
-
-    qr = try Database.Query.result(outcome)
-    found = qr.rows.get(0).map(row -> Database.Row.int_at(row, 0)).or(0)
+    found = result.rows.get(0).map(row -> Database.Row.int_at(row, 0)).or(0)
 
     # Same-name self relations select one entity row, not two.
     expected = from == to ? 1 : 2
@@ -144,43 +126,14 @@ struct RelationStore
 
   # Row mapping can fail on an unreadable timestamp, so this loops
   # with `try` instead of mapping.
-  priv fn relations_from(outcome: Result<QueryResult, Postgres.Error>)
-    -> List<Relation> ! Error
-
-    qr = try Database.Query.result(outcome)
+  priv fn relations_from(result: QueryResult) -> List<Relation> ! Error
     relations: List<Relation> = List.new()
 
-    for row in qr.rows
+    for row in result.rows
       relations = relations.append(try row_to_relation(row))
     end
 
     relations
-  end
-
-  # The relation `create` just inserted, from its RETURNING row of
-  # `created_at, updated_at`, or `None` when no row came back.
-  priv fn inserted_relation(
-    outcome: Result<QueryResult, Postgres.Error>,
-    from: String,
-    to: String,
-    kind: String,
-  ) -> Option<Relation> ! Error
-
-    qr = try Database.Query.result(outcome)
-
-    match qr.rows.get(0)
-      Option.None ->
-        Option.None
-
-      Option.Some(row) ->
-        Option.Some(Relation{
-          created_at: try Database.Row.time(Database.Row.text_at(row, 0)),
-          from: from,
-          kind: kind,
-          to: to,
-          updated_at: try Database.Row.time(Database.Row.text_at(row, 1)),
-        })
-    end
   end
 
   priv fn row_to_relation(row: List<Value>) -> Relation ! Error

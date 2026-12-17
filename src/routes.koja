@@ -1,7 +1,5 @@
 alias HTTP.Method
 alias HTTP.Status
-alias Pooler.Pool
-alias Postgres.Connection
 alias Trail.Conn
 alias Trail.Rejection
 alias Trail.Router
@@ -20,14 +18,12 @@ struct Routes
   leaves the pool, and so do the 400, 404, and 405 answers the router
   renders through `on_reject`.
   """
-  fn build(pool: Pool<Connection>, embedder: Embedder, api_key: Option<String>)
-    -> Router
-
-    entities = EntityController{embedder: embedder, pool: pool}
-    events = EventController{embedder: embedder, pool: pool}
-    relations = RelationController{pool: pool}
-    search = SearchController{embedder: embedder, pool: pool}
-    meta = MetaController{embedder: embedder, pool: pool}
+  fn build(repo: Repo, embedder: Embedder, api_key: Option<String>) -> Router
+    entities = EntityController{embedder: embedder, repo: repo}
+    events = EventController{embedder: embedder, repo: repo}
+    relations = RelationController{repo: repo}
+    search = SearchController{embedder: embedder, repo: repo}
+    meta = MetaController{embedder: embedder, repo: repo}
 
     auth =
       fn (c: Conn) -> Conn

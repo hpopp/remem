@@ -11,8 +11,9 @@ migrations on a dedicated connection, then spawns a pool of
 fails with `StopReason.Shutdown`, which stops the entry process. The
 pool builds its connections in the background and keeps retrying
 while the database is unreachable, so requests see 503 until it is up
-rather than the service exiting. `with_connection` runs work on one
-pooled connection.
+rather than the service exiting. A store runs each statement through
+a `Repo` over the pool. `with_connection` holds one pooled connection
+for work that must stay on it, which is the merge transaction.
 """
 struct Database
   @doc """
@@ -64,6 +65,9 @@ struct Database
   replaces it when the connection is no longer idle, so callers never
   need to discard. Checkout failure surfaces as `Unavailable`, which
   renders 503.
+
+  Use this only for statements that must share one connection, such
+  as a transaction. Every other statement goes through a `Repo`.
 
   The whole phase, checkout wait included, runs inside a `db.query`
   span under the calling process's context, and an `Err` outcome marks

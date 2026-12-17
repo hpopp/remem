@@ -1,6 +1,5 @@
 alias HTTP.Response
 alias JSON.Value as JSONValue
-alias Postgres.Connection
 alias Trace.Attribute
 
 @doc """
@@ -39,13 +38,12 @@ struct MCP
 
   @doc """
   Handle one decoded JSON-RPC message. Notifications get 202 with no
-  body.
+  body. Only a `tools/call` uses the database, so the other methods
+  answer while it is down.
   A `tools/call` runs in its own span under the calling process's
   context and logs through the calling process's `Log` configuration.
   """
-  fn handle(root: JSONValue, conn: Connection, embedder: Embedder)
-    -> (Response, Connection)
-
+  fn handle(root: JSONValue, repo: Repo, embedder: Embedder) -> Response
     method =
       match JSON.get(root, "method")
         Option.Some(text: String) -> text
@@ -55,15 +53,15 @@ struct MCP
     id =
       match JSON.get(root, "id")
         Option.Some(value) -> value
-        Option.None -> return (RPC.accepted(), conn)
+        Option.None -> return RPC.accepted()
       end
 
     match method
-      "initialize" -> (RPC.result(id, initialize_result()), conn)
-      "ping" -> (RPC.result(id, [:]), conn)
-      "tools/list" -> (RPC.result(id, tools_result()), conn)
-      "tools/call" -> call_tool(root, id, conn, embedder)
-      _ -> (RPC.error(id, -32601, "no such method #{method}"), conn)
+      "initialize" -> RPC.result(id, initialize_result())
+      "ping" -> RPC.result(id, [:])
+      "tools/list" -> RPC.result(id, tools_result())
+      "tools/call" -> call_tool(root, id, repo, embedder)
+      _ -> RPC.error(id, -32601, "no such method #{method}")
     end
   end
 
@@ -81,9 +79,9 @@ struct MCP
   priv fn call_tool(
     root: JSONValue,
     id: JSONValue,
-    conn: Connection,
+    repo: Repo,
     embedder: Embedder,
-  ) -> (Response, Connection)
+  ) -> Response
 
     params = JSON.get(root, "params").or(JSON.NULL)
 
@@ -98,9 +96,9 @@ struct MCP
     # The access log only shows POST /mcp, so name the tool here.
     Log.info("MCP tools/call #{name}.")
 
-    Trace.span("tools/call", fn (span: Trace.Span) -> (Response, Connection)
+    Trace.span("tools/call", fn (span: Trace.Span) -> Response
         span.attribute("mcp.tool", Attribute.from(name))
-        dispatch_tool(name, arguments, id, conn, embedder)
+        dispatch_tool(name, arguments, id, repo, embedder)
       end)
   end
 
@@ -108,55 +106,55 @@ struct MCP
     name: String,
     arguments: JSONValue,
     id: JSONValue,
-    conn: Connection,
+    repo: Repo,
     embedder: Embedder,
-  ) -> (Response, Connection)
+  ) -> Response
 
     match name
       "search_memory" ->
-        EntityTools.search(arguments, id, conn, embedder)
+        EntityTools.search(arguments, id, repo, embedder)
 
       "get_entity" ->
-        EntityTools.get(arguments, id, conn)
+        EntityTools.get(arguments, id, repo)
 
       "create_entity" ->
-        EntityTools.create(arguments, id, conn, embedder)
+        EntityTools.create(arguments, id, repo, embedder)
 
       "rename_entity" ->
-        EntityTools.rename(arguments, id, conn)
+        EntityTools.rename(arguments, id, repo)
 
       "merge_entities" ->
-        EntityTools.merge(arguments, id, conn)
+        EntityTools.merge(arguments, id, repo)
 
       "list_entities" ->
-        EntityTools.list(arguments, id, conn)
+        EntityTools.list(arguments, id, repo)
 
       "delete_entity" ->
-        EntityTools.delete(arguments, id, conn)
+        EntityTools.delete(arguments, id, repo)
 
       "add_observations" ->
-        ObservationTools.add(arguments, id, conn, embedder)
+        ObservationTools.add(arguments, id, repo, embedder)
 
       "remove_observations" ->
-        ObservationTools.remove(arguments, id, conn)
+        ObservationTools.remove(arguments, id, repo)
 
       "add_event" ->
-        EventTools.add(arguments, id, conn, embedder)
+        EventTools.add(arguments, id, repo, embedder)
 
       "recent_events" ->
-        EventTools.recent(arguments, id, conn)
+        EventTools.recent(arguments, id, repo)
 
       "remove_event" ->
-        EventTools.remove(arguments, id, conn)
+        EventTools.remove(arguments, id, repo)
 
       "create_relation" ->
-        RelationTools.create(arguments, id, conn)
+        RelationTools.create(arguments, id, repo)
 
       "delete_relation" ->
-        RelationTools.delete(arguments, id, conn)
+        RelationTools.delete(arguments, id, repo)
 
       _ ->
-        (RPC.error(id, -32602, "no such tool #{name}"), conn)
+        RPC.error(id, -32602, "no such tool #{name}")
     end
   end
 

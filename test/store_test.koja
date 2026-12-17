@@ -1,3 +1,5 @@
+alias Pooler.Config as PoolConfig
+alias Pooler.Pool
 alias Postgres.Config as DbConfig
 alias Postgres.Connection
 
@@ -8,40 +10,38 @@ with `docker compose up -d` before `koja test`. Test entities use the
 """
 struct StoreTest
   test "entity and relation lifecycle against compose Postgres"
-    conn = try connect()
-    conn = Migrator.run(conn) rescue e -> fail "migrate: #{e.message()}"
-    conn = try cleanup(conn)
+    repo = try start_repo()
+    try cleanup(repo)
 
     # Create two entities. The shared database may hold similar names,
     # so both confirm. The guard gets its own check below.
-    (conn, created) = EntityStore.create(
-      conn,
+    (koja, koja_rows) = EntityStore.create(
+      repo,
       "itest-koja",
       "language",
       ["compiled to native binaries"],
       true,
     )
-    (koja, koja_rows) = created rescue e -> fail "create koja: #{e.message()}"
+      rescue e -> fail "create koja: #{e.message()}"
 
     assert koja.name == "itest-koja"
     assert koja.kind == "language"
     assert koja_rows.length() == 1
 
-    (conn, created) = EntityStore.create(
-      conn,
+    (postgres_entity, postgres_rows) = EntityStore.create(
+      repo,
       "itest-postgres",
       "database",
       ["stores rows"],
       true,
     )
-    (postgres_entity, postgres_rows) = created
       rescue e -> fail "create postgres: #{e.message()}"
 
     assert postgres_entity.kind == "database"
 
     # Duplicate names are conflicts.
-    (conn, duplicate) = EntityStore.create(
-      conn,
+    duplicate = EntityStore.create(
+      repo,
       "itest-koja",
       "language",
       List.new(),
@@ -55,8 +55,8 @@ struct StoreTest
     end
 
     # Near-duplicate names are refused without confirm.
-    (conn, similar) = EntityStore.create(
-      conn,
+    similar = EntityStore.create(
+      repo,
       "Itest Koja",
       "language",
       List.new(),
@@ -71,13 +71,12 @@ struct StoreTest
     end
 
     # Observations append (deduplicated) and only new rows come back.
-    (conn, updated) = EntityStore.add_observations(
-      conn,
+    maybe = EntityStore.add_observations(
+      repo,
       "itest-koja",
       ["compiled to native binaries", "value semantics"],
     )
-
-    maybe = updated rescue e -> fail "add observations: #{e.message()}"
+      rescue e -> fail "add observations: #{e.message()}"
 
     (entity, added_rows) =
       match maybe
@@ -88,13 +87,11 @@ struct StoreTest
     assert entity.observations.length() == 2
     assert added_rows.length() == 1
 
-    (conn, removed_obs) = EntityStore.remove_observations(
-      conn,
+    maybe_entity = EntityStore.remove_observations(
+      repo,
       "itest-koja",
       ["compiled to native binaries"],
     )
-
-    maybe_entity = removed_obs
       rescue e -> fail "remove observations: #{e.message()}"
 
     entity =
@@ -106,19 +103,19 @@ struct StoreTest
     assert entity.observations.length() == 1
 
     # Relations: create, duplicate conflict, unknown entity.
-    (conn, related) = RelationStore.create(
-      conn,
+    relation = RelationStore.create(
+      repo,
       "itest-koja",
       "itest-postgres",
       "talks_to",
     )
-    relation = related rescue e -> fail "create relation: #{e.message()}"
+      rescue e -> fail "create relation: #{e.message()}"
 
     assert relation.from == "itest-koja"
     assert relation.kind == "talks_to"
 
-    (conn, again) = RelationStore.create(
-      conn,
+    again = RelationStore.create(
+      repo,
       "itest-koja",
       "itest-postgres",
       "talks_to",
@@ -130,12 +127,7 @@ struct StoreTest
       Result.Ok(_) -> fail "duplicate relation should fail"
     end
 
-    (conn, missing) = RelationStore.create(
-      conn,
-      "itest-koja",
-      "itest-ghost",
-      "haunts",
-    )
+    missing = RelationStore.create(repo, "itest-koja", "itest-ghost", "haunts")
 
     match missing
       Result.Err(Error.NotFound(_)) -> ()
@@ -143,13 +135,13 @@ struct StoreTest
       Result.Ok(_) -> fail "relation to unknown entity should fail"
     end
 
-    (conn, touching) = RelationStore.for_entity(conn, "itest-koja")
-    relations = touching rescue e -> fail "for_entity: #{e.message()}"
+    relations = RelationStore.for_entity(repo, "itest-koja")
+      rescue e -> fail "for_entity: #{e.message()}"
     assert relations.length() == 1
 
     # Fuzzy search finds a typo'd name without any embeddings.
-    (conn, found) = EntityStore.search(conn, "itest-kojaa", Option.None, 10)
-    results = found rescue e -> fail "fuzzy search: #{e.message()}"
+    results = EntityStore.search(repo, "itest-kojaa", Option.None, 10)
+      rescue e -> fail "fuzzy search: #{e.message()}"
 
     assert results.any?(r -> r.name == "itest-koja"), "fuzzy search missed itest-koja"
 
@@ -161,26 +153,24 @@ struct StoreTest
         Option.Some(row) -> row
       end
 
-    (conn, stored) = EntityStore.set_observation_embeddings(
-      conn,
+    count = EntityStore.set_observation_embeddings(
+      repo,
       [postgres_row_id],
       [axis_vector(1)],
     )
+      rescue e -> fail "set_observation_embeddings: #{e.message()}"
 
-    match stored
-      Result.Err(e) -> fail "set_observation_embeddings: #{e.message()}"
-      Result.Ok(count) -> assert count == 1
-    end
+    assert count == 1
 
     # Hybrid search with no name overlap returns only the entity with
     # a semantic hit, carrying just the observation that matched.
-    (conn, found) = EntityStore.search(
-      conn,
+    results = EntityStore.search(
+      repo,
       "no-name-overlap",
       Option.Some(axis_vector(1)),
       10,
     )
-    results = found rescue e -> fail "hybrid search: #{e.message()}"
+      rescue e -> fail "hybrid search: #{e.message()}"
 
     top =
       match results.first()
@@ -195,13 +185,8 @@ struct StoreTest
 
     # A query both names match ranks the semantic hit first, and the
     # name-only hit comes back with no observations.
-    (conn, found) = EntityStore.search(
-      conn,
-      "itest",
-      Option.Some(axis_vector(1)),
-      10,
-    )
-    results = found rescue e -> fail "mixed search: #{e.message()}"
+    results = EntityStore.search(repo, "itest", Option.Some(axis_vector(1)), 10)
+      rescue e -> fail "mixed search: #{e.message()}"
 
     top =
       match results.first()
@@ -220,48 +205,43 @@ struct StoreTest
     assert koja_hit.observations.empty?(), "name-only hit should carry no observations"
 
     # Deleting an entity cascades its relations.
-    (conn, removed) = EntityStore.remove(conn, "itest-postgres")
-    deleted = removed rescue e -> fail "remove: #{e.message()}"
+    deleted = EntityStore.remove(repo, "itest-postgres")
+      rescue e -> fail "remove: #{e.message()}"
     assert deleted, "expected a deleted row"
 
-    (conn, touching) = RelationStore.for_entity(conn, "itest-koja")
-    relations = touching rescue e -> fail "for_entity after: #{e.message()}"
+    relations = RelationStore.for_entity(repo, "itest-koja")
+      rescue e -> fail "for_entity after: #{e.message()}"
     assert relations.empty?(), "relations should cascade on entity delete"
 
-    conn = try cleanup(conn)
-
-    match conn.close()
-      _ -> ()
-    end
+    try cleanup(repo)
+    _ = repo.pool.stop()
   end
 
   test "merge, rename, summaries, and the near-duplicate guard"
-    conn = try connect()
-    conn = Migrator.run(conn) rescue e -> fail "migrate: #{e.message()}"
-    conn = try cleanup(conn)
+    repo = try start_repo()
+    try cleanup(repo)
 
-    (conn, created) = EntityStore.create(
-      conn,
+    (_, source_rows) = EntityStore.create(
+      repo,
       "itest-merge-a",
       "tool",
       ["alpha fact", "shared fact"],
       true,
     )
-    (_, source_rows) = created
       rescue e -> fail "seed itest-merge-a: #{e.message()}"
 
-    conn = try seed(conn, "itest-merge-b", ["shared fact", "beta fact"])
-    conn = try seed(conn, "itest-merge-c", List.new())
+    try seed(repo, "itest-merge-b", ["shared fact", "beta fact"])
+    try seed(repo, "itest-merge-c", List.new())
 
     # Relations that exercise every rewiring rule. a->c duplicates
     # b->c after the merge, a->b becomes a self-loop, c->a rewires.
-    conn = try relate(conn, "itest-merge-a", "itest-merge-c", "uses")
-    conn = try relate(conn, "itest-merge-b", "itest-merge-c", "uses")
-    conn = try relate(conn, "itest-merge-a", "itest-merge-b", "likes")
-    conn = try relate(conn, "itest-merge-c", "itest-merge-a", "made_by")
+    try relate(repo, "itest-merge-a", "itest-merge-c", "uses")
+    try relate(repo, "itest-merge-b", "itest-merge-c", "uses")
+    try relate(repo, "itest-merge-a", "itest-merge-b", "likes")
+    try relate(repo, "itest-merge-c", "itest-merge-a", "made_by")
 
     # Embed the observation that will move, to check it clears.
-    (conn, found) = EntityStore.find(conn, "itest-merge-a")
+    found = EntityStore.find(repo, "itest-merge-a")
     source = try required(found, "itest-merge-a")
 
     alpha_created_at =
@@ -276,26 +256,22 @@ struct StoreTest
         Option.Some(r) -> id_of(r)
       end
 
-    (conn, stored) = EntityStore.set_observation_embeddings(
-      conn,
+    _ = EntityStore.set_observation_embeddings(
+      repo,
       [alpha_id],
       [axis_vector(0)],
     )
-    _ = stored rescue e -> fail "set_observation_embeddings: #{e.message()}"
+      rescue e -> fail "set_observation_embeddings: #{e.message()}"
 
     # Similar names are found in either direction of case and
     # punctuation.
-    (conn, similar) = EntityStore.similar_names(conn, "Itest Merge A")
-    names = similar rescue e -> fail "similar_names: #{e.message()}"
+    names = EntityStore.similar_names(repo, "Itest Merge A")
+      rescue e -> fail "similar_names: #{e.message()}"
 
     assert names.any?(n -> n == "itest-merge-a"), "similar_names missed itest-merge-a"
 
     # Merge validation.
-    (conn, self_merge) = EntityStore.merge(
-      conn,
-      "itest-merge-a",
-      "itest-merge-a",
-    )
+    self_merge = EntityStore.merge(repo, "itest-merge-a", "itest-merge-a")
 
     match self_merge
       Result.Err(Error.Validation(_)) -> ()
@@ -303,11 +279,7 @@ struct StoreTest
       Result.Ok(_) -> fail "self-merge should fail"
     end
 
-    (conn, ghost_merge) = EntityStore.merge(
-      conn,
-      "itest-merge-a",
-      "itest-ghost",
-    )
+    ghost_merge = EntityStore.merge(repo, "itest-merge-a", "itest-ghost")
 
     match ghost_merge
       Result.Err(Error.NotFound(_)) -> ()
@@ -316,8 +288,8 @@ struct StoreTest
     end
 
     # The merge itself.
-    (conn, merged) = EntityStore.merge(conn, "itest-merge-a", "itest-merge-b")
-    target = merged rescue e -> fail "merge: #{e.message()}"
+    target = EntityStore.merge(repo, "itest-merge-a", "itest-merge-b")
+      rescue e -> fail "merge: #{e.message()}"
 
     assert target.name == "itest-merge-b"
     assert target.observations.length() == 3
@@ -328,12 +300,12 @@ struct StoreTest
         assert o.created_at == alpha_created_at, "moved observation lost its created_at"
     end
 
-    (conn, found) = EntityStore.find(conn, "itest-merge-a")
-    gone = found rescue e -> fail "find source: #{e.message()}"
+    gone = EntityStore.find(repo, "itest-merge-a")
+      rescue e -> fail "find source: #{e.message()}"
     assert gone.none?(), "source survived the merge"
 
-    (conn, touching) = RelationStore.for_entity(conn, "itest-merge-b")
-    relations = touching rescue e -> fail "for_entity: #{e.message()}"
+    relations = RelationStore.for_entity(repo, "itest-merge-b")
+      rescue e -> fail "for_entity: #{e.message()}"
 
     assert relations.length() == 2
     assert relations.any?(r -> r.from == "itest-merge-b" and r.kind == "uses"), "b -[uses]-> c should survive"
@@ -342,26 +314,26 @@ struct StoreTest
 
     # The moved observation lost its embedding. The shared database
     # may hold many pending rows, so ask for plenty.
-    (conn, pending) = EntityStore.unembedded(conn, 100000)
-    rows = pending rescue e -> fail "unembedded after merge: #{e.message()}"
+    rows = EntityStore.unembedded(repo, 100000)
+      rescue e -> fail "unembedded after merge: #{e.message()}"
 
     assert rows.any?(r -> r.content == "alpha fact"
       and r.name == "itest-merge-b"), "moved observation should be pending an embedding"
 
     # Rename keeps relations and refuses taken names.
-    (conn, renamed) = EntityStore.rename(conn, "itest-merge-b", "itest-merge-z")
-    maybe = renamed rescue e -> fail "rename: #{e.message()}"
+    maybe = EntityStore.rename(repo, "itest-merge-b", "itest-merge-z")
+      rescue e -> fail "rename: #{e.message()}"
 
     match maybe
       Option.None -> fail "rename lost the entity"
       Option.Some(entity) -> assert entity.name == "itest-merge-z"
     end
 
-    (conn, touching) = RelationStore.for_entity(conn, "itest-merge-z")
-    relations = touching rescue e -> fail "for_entity renamed: #{e.message()}"
+    relations = RelationStore.for_entity(repo, "itest-merge-z")
+      rescue e -> fail "for_entity renamed: #{e.message()}"
     assert relations.length() == 2
 
-    (conn, taken) = EntityStore.rename(conn, "itest-merge-z", "itest-merge-c")
+    taken = EntityStore.rename(repo, "itest-merge-z", "itest-merge-c")
 
     match taken
       Result.Err(Error.Duplicate(_)) -> ()
@@ -369,13 +341,13 @@ struct StoreTest
       Result.Ok(_) -> fail "rename onto a taken name should fail"
     end
 
-    (conn, unknown) = EntityStore.rename(conn, "itest-ghost", "itest-anything")
-    nobody = unknown rescue e -> fail "rename unknown: #{e.message()}"
+    nobody = EntityStore.rename(repo, "itest-ghost", "itest-anything")
+      rescue e -> fail "rename unknown: #{e.message()}"
     assert nobody.none?(), "renaming an unknown entity returned one"
 
     # Summaries carry counts, no observations, biggest first.
-    (conn, listed) = EntityStore.summaries(conn, 1000, 0)
-    summaries = listed rescue e -> fail "summaries: #{e.message()}"
+    summaries = EntityStore.summaries(repo, 1000, 0)
+      rescue e -> fail "summaries: #{e.message()}"
 
     z =
       match summaries.find(s -> s.name == "itest-merge-z")
@@ -394,35 +366,21 @@ struct StoreTest
 
     assert c.observation_count == 0
 
-    conn = try cleanup(conn)
-
-    match conn.close()
-      _ -> ()
-    end
+    try cleanup(repo)
+    _ = repo.pool.stop()
   end
 
   test "search log records queries with timestamps"
-    conn = try connect()
-    conn = Migrator.run(conn) rescue e -> fail "migrate: #{e.message()}"
+    repo = try start_repo()
 
-    (conn, logged) = SearchLog.record(conn, "itest-query")
+    SearchLog.record(repo, "itest-query")
+      rescue e -> fail "record: #{e.message()}"
 
-    match logged
-      Result.Err(e) -> fail "record: #{e.message()}"
-      Result.Ok(_) -> ()
-    end
-
-    (conn, outcome) = conn.query("""
+    qr = repo.query("""
     SELECT count(*)::int, max(created_at::text)
     FROM search_log
     WHERE query = 'itest-query'
-    """)
-
-    qr =
-      match outcome
-        Result.Err(e) -> fail "select: #{e.message()}"
-        Result.Ok(result) -> result
-      end
+    """) rescue e -> fail "select: #{e.message()}"
 
     row =
       match qr.rows.first()
@@ -433,39 +391,30 @@ struct StoreTest
     assert row.get(0).map(v -> v.int_or(0)).or(0) >= 1, "expected a logged query row"
     assert not row.get(1).map(v -> v.string_or("")).or("").empty?(), "logged query has no created_at"
 
-    (conn, outcome) = conn.query(
-      "DELETE FROM search_log WHERE query = 'itest-query'",
-    )
+    _ = repo.execute("DELETE FROM search_log WHERE query = 'itest-query'")
+      rescue e -> fail "log cleanup: #{e.message()}"
 
-    match outcome
-      Result.Err(e) -> fail "log cleanup: #{e.message()}"
-      Result.Ok(_) -> ()
-    end
-
-    match conn.close()
-      _ -> ()
-    end
+    _ = repo.pool.stop()
   end
 
   test "events add, list, embed, move on merge, clear on rename, remove, and cascade"
-    conn = try connect()
-    conn = Migrator.run(conn) rescue e -> fail "migrate: #{e.message()}"
-    conn = try cleanup(conn)
+    repo = try start_repo()
+    try cleanup(repo)
 
-    conn = try seed(conn, "itest-event-a", ["a fact"])
-    conn = try seed(conn, "itest-event-b", List.new())
+    try seed(repo, "itest-event-a", ["a fact"])
+    try seed(repo, "itest-event-b", List.new())
 
     # An unknown entity gives None, not an error.
-    (conn, added) = EventStore.add(conn, "itest-ghost", "boo", Option.None)
-    ghost = added rescue e -> fail "add to ghost: #{e.message()}"
+    ghost = EventStore.add(repo, "itest-ghost", "boo", Option.None)
+      rescue e -> fail "add to ghost: #{e.message()}"
     assert ghost.none?(), "adding an event to an unknown entity returned one"
 
     # A supplied occurred_at round-trips to the same instant.
     fixture_at = DateTime.parse("2026-09-01T15:00:00Z")
       rescue _ -> fail "parse fixture"
 
-    (conn, added) = EventStore.add(
-      conn,
+    added = EventStore.add(
+      repo,
       "itest-event-a",
       "older",
       Option.Some(fixture_at),
@@ -476,109 +425,94 @@ struct StoreTest
     assert older.content == "older"
 
     # Without occurred_at the database stamps now, which sorts later.
-    (conn, added) = EventStore.add(conn, "itest-event-a", "newer", Option.None)
+    added = EventStore.add(repo, "itest-event-a", "newer", Option.None)
     (newer, entity) = try required_event(added, "newer")
     assert entity.name == "itest-event-a", "add should return the owning entity"
     assert newer.occurred_at.since(older.occurred_at).to_seconds() > 0, "a default occurred_at should be later than the fixture"
 
     # recent lists newest first and honors the limit.
-    (conn, listed) = EventStore.recent(conn, "itest-event-a", 10)
+    listed = EventStore.recent(repo, "itest-event-a", 10)
     events = try required_events(listed, "itest-event-a")
     assert events.length() == 2, "expected two events, got #{events.length()}"
     assert events.get(0).map(e -> e.content) == Option.Some("newer"), "newest event should come first"
 
-    (conn, listed) = EventStore.recent(conn, "itest-event-a", 1)
+    listed = EventStore.recent(repo, "itest-event-a", 1)
     events = try required_events(listed, "itest-event-a")
     assert events.length() == 1, "limit should cap the list"
 
-    (conn, listed) = EventStore.recent(conn, "itest-ghost", 10)
-    nobody = listed rescue e -> fail "recent ghost: #{e.message()}"
+    nobody = EventStore.recent(repo, "itest-ghost", 10)
+      rescue e -> fail "recent ghost: #{e.message()}"
     assert nobody.none?(), "recent on an unknown entity should be None"
 
     # The backfill sees the new rows.
-    (conn, pending) = EventStore.unembedded(conn, 100000)
-    rows = pending rescue e -> fail "unembedded: #{e.message()}"
+    rows = EventStore.unembedded(repo, 100000)
+      rescue e -> fail "unembedded: #{e.message()}"
     assert rows.any?(r -> r.id == older.id and r.name == "itest-event-a"), "new event should be pending an embedding"
 
     # Embedding one takes it off the pending list.
-    (conn, stored) = EventStore.set_embeddings(
-      conn,
-      [older.id],
-      [axis_vector(2)],
-    )
-    count = stored rescue e -> fail "set_embeddings: #{e.message()}"
+    count = EventStore.set_embeddings(repo, [older.id], [axis_vector(2)])
+      rescue e -> fail "set_embeddings: #{e.message()}"
     assert count == 1, "expected one embedding stored, got #{count}"
 
-    (conn, pending) = EventStore.unembedded(conn, 100000)
-    rows = pending rescue e -> fail "unembedded after embed: #{e.message()}"
+    rows = EventStore.unembedded(repo, 100000)
+      rescue e -> fail "unembedded after embed: #{e.message()}"
     assert rows.all?(r -> r.id != older.id), "embedded event should not be pending"
 
     # Merge moves events to the target and clears their embeddings.
-    (conn, merged) = EntityStore.merge(conn, "itest-event-a", "itest-event-b")
-    merged_entity = merged rescue e -> fail "merge: #{e.message()}"
+    merged_entity = EntityStore.merge(repo, "itest-event-a", "itest-event-b")
+      rescue e -> fail "merge: #{e.message()}"
     assert merged_entity.name == "itest-event-b"
 
-    (conn, listed) = EventStore.recent(conn, "itest-event-b", 10)
+    listed = EventStore.recent(repo, "itest-event-b", 10)
     events = try required_events(listed, "itest-event-b")
     assert events.length() == 2, "events should move on merge"
 
-    (conn, pending) = EventStore.unembedded(conn, 100000)
-    rows = pending rescue e -> fail "unembedded after merge: #{e.message()}"
+    rows = EventStore.unembedded(repo, 100000)
+      rescue e -> fail "unembedded after merge: #{e.message()}"
     assert rows.any?(r -> r.id == older.id and r.name == "itest-event-b"), "moved event should be pending an embedding again"
 
     # Rename clears embeddings, since the name is part of the text.
-    (conn, stored) = EventStore.set_embeddings(
-      conn,
-      [older.id],
-      [axis_vector(2)],
-    )
-    count = stored rescue e -> fail "set_embeddings again: #{e.message()}"
+    count = EventStore.set_embeddings(repo, [older.id], [axis_vector(2)])
+      rescue e -> fail "set_embeddings again: #{e.message()}"
     assert count == 1, "expected one embedding stored again, got #{count}"
 
-    (conn, renamed) = EntityStore.rename(conn, "itest-event-b", "itest-event-z")
-    renamed_entity = renamed rescue e -> fail "rename: #{e.message()}"
+    renamed_entity = EntityStore.rename(repo, "itest-event-b", "itest-event-z")
+      rescue e -> fail "rename: #{e.message()}"
     assert renamed_entity.some?(), "rename should return the entity"
 
-    (conn, pending) = EventStore.unembedded(conn, 100000)
-    rows = pending rescue e -> fail "unembedded after rename: #{e.message()}"
+    rows = EventStore.unembedded(repo, 100000)
+      rescue e -> fail "unembedded after rename: #{e.message()}"
     assert rows.any?(r -> r.id == older.id and r.name == "itest-event-z"), "renamed entity's event should be pending an embedding"
 
     # Remove by id works once.
-    (conn, removed) = EventStore.remove(conn, newer.id)
-    deleted = removed rescue e -> fail "remove: #{e.message()}"
+    deleted = EventStore.remove(repo, newer.id)
+      rescue e -> fail "remove: #{e.message()}"
     assert deleted, "removing a live event should report true"
 
-    (conn, removed) = EventStore.remove(conn, newer.id)
-    deleted = removed rescue e -> fail "remove again: #{e.message()}"
+    deleted = EventStore.remove(repo, newer.id)
+      rescue e -> fail "remove again: #{e.message()}"
     assert not deleted, "removing a deleted event should report false"
 
     # Deleting the entity cascades to its events.
-    (conn, gone) = EntityStore.remove(conn, "itest-event-z")
-    entity_deleted = gone rescue e -> fail "remove entity: #{e.message()}"
+    entity_deleted = EntityStore.remove(repo, "itest-event-z")
+      rescue e -> fail "remove entity: #{e.message()}"
     assert entity_deleted, "entity delete should report true"
 
-    (conn, pending) = EventStore.unembedded(conn, 100000)
-    rows = pending rescue e -> fail "unembedded after delete: #{e.message()}"
+    rows = EventStore.unembedded(repo, 100000)
+      rescue e -> fail "unembedded after delete: #{e.message()}"
     assert rows.all?(r -> r.id != older.id), "events should cascade on entity delete"
 
-    conn = try cleanup(conn)
-
-    match conn.close()
-      _ -> ()
-    end
+    try cleanup(repo)
+    _ = repo.pool.stop()
   end
 
   # Creates a `tool` entity, bypassing the near-duplicate guard since
   # the fixtures share a prefix.
-  priv fn seed(conn: Connection, name: String, observations: List<String>)
-    -> Connection ! Test.Failure
+  priv fn seed(repo: Repo, name: String, observations: List<String>)
+    ! Test.Failure
 
-    (conn, created) = EntityStore.create(conn, name, "tool", observations, true)
-
-    match created
-      Result.Err(e) -> fail "seed #{name}: #{e.message()}"
-      Result.Ok(_) -> conn
-    end
+    _ = EntityStore.create(repo, name, "tool", observations, true)
+      rescue e -> fail "seed #{name}: #{e.message()}"
   end
 
   priv fn id_of(row: (Int, String)) -> Int
@@ -591,15 +525,11 @@ struct StoreTest
     content
   end
 
-  priv fn relate(conn: Connection, from: String, to: String, kind: String)
-    -> Connection ! Test.Failure
+  priv fn relate(repo: Repo, from: String, to: String, kind: String)
+    ! Test.Failure
 
-    (conn, created) = RelationStore.create(conn, from, to, kind)
-
-    match created
-      Result.Err(e) -> fail "relate #{from} #{kind} #{to}: #{e.message()}"
-      Result.Ok(_) -> conn
-    end
+    _ = RelationStore.create(repo, from, to, kind)
+      rescue e -> fail "relate #{from} #{kind} #{to}: #{e.message()}"
   end
 
   priv fn required(found: Result<Option<Entity>, Error>, name: String)
@@ -662,21 +592,43 @@ struct StoreTest
     "[" <> String.join(parts, ",") <> "]"
   end
 
-  priv fn connect -> Connection ! Test.Failure
-    config = DbConfig.new("127.0.0.1", 5435, "postgres", "remem")
+  # Runs pending migrations on a dedicated connection, then starts a
+  # `Repo` over a pool of one connection.
+  priv fn start_repo -> Repo ! Test.Failure
+    conn = try connect()
+    migrated = Migrator.run(conn) rescue e -> fail "migrate: #{e.message()}"
+    _ = migrated.close()
 
-    Connection.connect(config)
+    config = db_config()
+
+    create =
+      fn () -> Result<Connection, String>
+        Connection.connect(config).map_err(e -> e.message())
+      end
+
+    pool = Pool.start(
+      PoolConfig{
+        create: create,
+        destroy: Option.Some(fn (db: Connection) -> () _ = db.close() end),
+        size: 1,
+      },
+    )
+      rescue _ -> fail "the pool did not start"
+
+    Repo{pool: pool}
+  end
+
+  priv fn db_config -> DbConfig
+    DbConfig.new("127.0.0.1", 5435, "postgres", "remem")
+  end
+
+  priv fn connect -> Connection ! Test.Failure
+    Connection.connect(db_config())
       rescue e -> fail "connect (is docker compose up?): #{e.message()}"
   end
 
-  priv fn cleanup(conn: Connection) -> Connection ! Test.Failure
-    (conn, outcome) = conn.query(
-      "DELETE FROM entities WHERE name LIKE 'itest-%'",
-    )
-
-    match outcome
-      Result.Err(e) -> fail "cleanup: #{e.message()}"
-      Result.Ok(_) -> conn
-    end
+  priv fn cleanup(repo: Repo) ! Test.Failure
+    _ = repo.execute("DELETE FROM entities WHERE name LIKE 'itest-%'")
+      rescue e -> fail "cleanup: #{e.message()}"
   end
 end

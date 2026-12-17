@@ -1,19 +1,16 @@
 alias Trail.Conn
 alias HTTP.Status
 alias JSON.Value as JSONValue
-alias Pooler.Pool
-alias Postgres.Connection
 
 @doc """
 Entity endpoints. Holds exactly the dependencies these handlers use,
 captured when the router is built. Each handler parses and validates
-before touching the pool, runs its database phase through
-`Database.with_connection` (which always checks the connection back
-in), and renders one response at the surface.
+before the first query, calls the stores through the `Repo`, and
+renders one response at the surface.
 """
 struct EntityController
   embedder: Embedder
-  pool: Pool<Connection>
+  repo: Repo
 
   @doc """
   Fetch a list of entities.
@@ -73,10 +70,7 @@ struct EntityController
 
   priv fn do_list(self, c: Conn) -> Conn ! Error
     (limit, offset) = try Params.page(c)
-    summaries = try Database.with_connection(
-      self.pool,
-      db -> EntityStore.summaries(db, limit, offset),
-    )
+    summaries = try EntityStore.summaries(self.repo, limit, offset)
 
     body: JSONValue = ["entities": summaries.to_json()]
     Render.json(c, Status.ok(), body)
@@ -84,10 +78,13 @@ struct EntityController
 
   priv fn do_show(self, c: Conn) -> Conn ! Error
     name = Params.name(c)
-    (entity, relations, events) = try Database.with_connection(
-      self.pool,
-      db -> show_db(db, name),
-    )
+    entity = try EntityStore.required(EntityStore.find(self.repo, name), name)
+    relations = try RelationStore.for_entity(self.repo, name)
+
+    # The entity was found a moment ago, so `None` means it vanished
+    # mid-read. An empty list is the honest answer either way.
+    found = try EventStore.recent(self.repo, name, EventStore.RECENT_EVENTS)
+    events = found.or(List.new())
 
     body: JSONValue = [
       "entity": entity.to_json(),
@@ -102,12 +99,16 @@ struct EntityController
     (name, kind, observations) = try JsonUtil.parse_entity(root)
     observations = JsonUtil.distinct(observations)
     confirm = JsonUtil.parse_confirm(root)
-    embedder = self.embedder
 
-    entity = try Database.with_connection(
-      self.pool,
-      db -> create_db(db, embedder, name, kind, observations, confirm),
+    (entity, rows) = try EntityStore.create(
+      self.repo,
+      name,
+      kind,
+      observations,
+      confirm,
     )
+
+    Embedding.embed_observations(self.repo, self.embedder, entity, rows)
     Render.json(c, Status.created(), entity)
   end
 
@@ -116,9 +117,9 @@ struct EntityController
     root = try Params.body(c)
     new_name = try JsonUtil.parse_string_field(root, "name")
 
-    entity = try Database.with_connection(
-      self.pool,
-      db -> rename_db(db, name, new_name),
+    entity = try EntityStore.required(
+      EntityStore.rename(self.repo, name, new_name),
+      name,
     )
     Render.json(c, Status.ok(), entity)
   end
@@ -128,19 +129,13 @@ struct EntityController
     root = try Params.body(c)
     into = try JsonUtil.parse_string_field(root, "into")
 
-    entity = try Database.with_connection(
-      self.pool,
-      db -> EntityStore.merge(db, source, into),
-    )
+    entity = try EntityStore.merge(self.repo, source, into)
     Render.json(c, Status.ok(), entity)
   end
 
   priv fn do_delete(self, c: Conn) -> Conn ! Error
     name = Params.name(c)
-    deleted = try Database.with_connection(
-      self.pool,
-      db -> EntityStore.remove(db, name),
-    )
+    deleted = try EntityStore.remove(self.repo, name)
 
     if not deleted
       fail Error.NotFound("no entity named #{name}")
@@ -153,12 +148,13 @@ struct EntityController
     name = Params.name(c)
     root = try Params.body(c)
     observations = JsonUtil.distinct(try JsonUtil.parse_observations(root))
-    embedder = self.embedder
 
-    entity = try Database.with_connection(
-      self.pool,
-      db -> add_db(db, embedder, name, observations),
+    (entity, rows) = try EntityStore.required(
+      EntityStore.add_observations(self.repo, name, observations),
+      name,
     )
+
+    Embedding.embed_observations(self.repo, self.embedder, entity, rows)
     Render.json(c, Status.ok(), entity)
   end
 
@@ -167,106 +163,11 @@ struct EntityController
     root = try Params.body(c)
     observations = JsonUtil.distinct(try JsonUtil.parse_observations(root))
 
-    entity = try Database.with_connection(
-      self.pool,
-      db -> remove_db(db, name, observations),
+    # The embeddings go with the rows, so there is nothing to recompute.
+    entity = try EntityStore.required(
+      EntityStore.remove_observations(self.repo, name, observations),
+      name,
     )
     Render.json(c, Status.ok(), entity)
   end
-end
-
-# Reads one entity with its relations and recent events. A missing
-# entity surfaces as `NotFound` so the handler renders a 404.
-priv fn show_db(db: Connection, name: String)
-  -> (Connection, Result<(Entity, List<Relation>, List<Event>), Error>)
-
-  (db, found) = EntityStore.find(db, name)
-
-  entity =
-    match EntityStore.required(found, name)
-      Result.Err(e) -> return (db, Result.Err(e))
-      Result.Ok(present) -> present
-    end
-
-  (db, relations) = RelationStore.for_entity(db, name)
-
-  relation_list =
-    match relations
-      Result.Err(e) -> return (db, Result.Err(e))
-      Result.Ok(list) -> list
-    end
-
-  (db, events) = EventStore.recent(db, name, EventStore.RECENT_EVENTS)
-
-  match events
-    Result.Err(e) ->
-      (db, Result.Err(e))
-
-    Result.Ok(maybe) ->
-      # The entity was found a moment ago, so `None` means it vanished
-      # mid-read. An empty list is the honest answer either way.
-      (db, Result.Ok((entity, relation_list, maybe.or(List.new()))))
-  end
-end
-
-# Creates an entity, then embeds its observations best-effort.
-priv fn create_db(
-  db: Connection,
-  embedder: Embedder,
-  name: String,
-  kind: String,
-  observations: List<String>,
-  confirm: Bool,
-) -> (Connection, Result<Entity, Error>)
-
-  (db, created) = EntityStore.create(db, name, kind, observations, confirm)
-
-  match created
-    Result.Err(e) ->
-      (db, Result.Err(e))
-
-    Result.Ok(pair) ->
-      (entity, rows) = pair
-      db = Embedding.embed_observations(db, embedder, entity, rows)
-      (db, Result.Ok(entity))
-  end
-end
-
-# Renames an entity. A missing entity surfaces as `NotFound`.
-priv fn rename_db(db: Connection, name: String, new_name: String)
-  -> (Connection, Result<Entity, Error>)
-
-  (db, renamed) = EntityStore.rename(db, name, new_name)
-  (db, EntityStore.required(renamed, name))
-end
-
-# Adds observations, then embeds the new rows best-effort. A missing
-# entity surfaces as `NotFound`.
-priv fn add_db(
-  db: Connection,
-  embedder: Embedder,
-  name: String,
-  observations: List<String>,
-) -> (Connection, Result<Entity, Error>)
-
-  (db, updated) = EntityStore.add_observations(db, name, observations)
-
-  match EntityStore.required(updated, name)
-    Result.Err(e) ->
-      (db, Result.Err(e))
-
-    Result.Ok(pair) ->
-      (entity, rows) = pair
-      db = Embedding.embed_observations(db, embedder, entity, rows)
-      (db, Result.Ok(entity))
-  end
-end
-
-# Removes observations. Their embeddings go with the rows, so there
-# is nothing to recompute. A missing entity surfaces as `NotFound`.
-priv fn remove_db(db: Connection, name: String, observations: List<String>)
-  -> (Connection, Result<Entity, Error>)
-
-  (db, updated) = EntityStore.remove_observations(db, name, observations)
-  (db, EntityStore.required(updated, name))
 end

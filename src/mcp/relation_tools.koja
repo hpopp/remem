@@ -1,6 +1,5 @@
 alias HTTP.Response
 alias JSON.Value as JSONValue
-alias Postgres.Connection
 
 @doc """
 The `create_relation` and `delete_relation` tools. Both take the
@@ -10,41 +9,33 @@ struct RelationTools
   @doc """
   Create a relation between two entities.
   """
-  fn create(arguments: JSONValue, id: JSONValue, conn: Connection)
-    -> (Response, Connection)
-
+  fn create(arguments: JSONValue, id: JSONValue, repo: Repo) -> Response
     (from, to, kind) =
       match args(arguments)
         Result.Ok(parsed) -> parsed
-        Result.Err(message) -> return (ToolResult.err(id, message), conn)
+        Result.Err(message) -> return ToolResult.err(id, message)
       end
 
-    (conn, created) = RelationStore.create(conn, from, to, kind)
-    (ToolResult.render(id, created), conn)
+    ToolResult.render(id, RelationStore.create(repo, from, to, kind))
   end
 
   @doc """
   Delete a relation.
   """
-  fn delete(arguments: JSONValue, id: JSONValue, conn: Connection)
-    -> (Response, Connection)
-
+  fn delete(arguments: JSONValue, id: JSONValue, repo: Repo) -> Response
     (from, to, kind) =
       match args(arguments)
         Result.Ok(parsed) -> parsed
-        Result.Err(message) -> return (ToolResult.err(id, message), conn)
+        Result.Err(message) -> return ToolResult.err(id, message)
       end
 
-    (conn, removed) = RelationStore.remove(conn, from, to, kind)
+    removed = RelationStore.remove(repo, from, to, kind)
 
-    (
-      ToolResult.deleted(
-        id,
-        removed,
-        "deleted #{from} -[#{kind}]-> #{to}",
-        "no relation #{from} -[#{kind}]-> #{to}",
-      ),
-      conn
+    ToolResult.deleted(
+      id,
+      removed,
+      "deleted #{from} -[#{kind}]-> #{to}",
+      "no relation #{from} -[#{kind}]-> #{to}",
     )
   end
 

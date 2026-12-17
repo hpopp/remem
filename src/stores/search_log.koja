@@ -1,4 +1,3 @@
-alias Postgres.Connection
 alias Postgres.Value
 
 @doc """
@@ -13,23 +12,19 @@ struct SearchLog
   @doc """
   Record one search query.
   """
-  fn record(conn: Connection, query: String) -> (Connection, Result<(), Error>)
-    (conn, outcome) = conn.execute(
+  fn record(repo: Repo, query: String) ! Error
+    try repo.execute(
       "INSERT INTO search_log (query) VALUES ($1)",
       [Value.string(query)],
     )
-
-    (conn, Database.Query.done(outcome))
   end
 
   @doc """
   Delete up to `limit` rows older than `days`. Return the number of
   deleted rows. The `Cleaner` calls this on its sweep timer.
   """
-  fn prune(conn: Connection, days: Int, limit: Int)
-    -> (Connection, Result<Int, Error>)
-
-    (conn, outcome) = conn.execute("""
+  fn prune(repo: Repo, days: Int, limit: Int) -> Int ! Error
+    try repo.execute("""
       DELETE FROM search_log
       WHERE id IN (
         SELECT id FROM search_log
@@ -37,7 +32,5 @@ struct SearchLog
         LIMIT $2
       )
       """, [Value.int(days), Value.int(limit)])
-
-    (conn, Database.Query.affected_rows(outcome))
   end
 end

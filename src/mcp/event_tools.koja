@@ -1,6 +1,5 @@
 alias HTTP.Response
 alias JSON.Value as JSONValue
-alias Postgres.Connection
 
 @doc """
 The `add_event`, `recent_events`, and `remove_event` tools. Events
@@ -11,94 +10,80 @@ struct EventTools
   @doc """
   Add an event to an entity.
   """
-  fn add(
-    arguments: JSONValue,
-    id: JSONValue,
-    conn: Connection,
-    embedder: Embedder,
-  ) -> (Response, Connection)
+  fn add(arguments: JSONValue, id: JSONValue, repo: Repo, embedder: Embedder)
+    -> Response
 
     name =
       match JSON.get(arguments, "name")
         Option.Some(text: String) when not text.empty?() -> text
-        _ -> return (ToolResult.err(id, "name is required"), conn)
+        _ -> return ToolResult.err(id, "name is required")
       end
 
     content =
       match JSON.get(arguments, "content")
         Option.Some(text: String) when not text.empty?() -> text
-        _ -> return (ToolResult.err(id, "content is required"), conn)
+        _ -> return ToolResult.err(id, "content is required")
       end
 
     occurred_at =
       match JsonUtil.occurred_at(arguments)
-        Result.Err(e) -> return (ToolResult.err(id, e.message()), conn)
+        Result.Err(e) -> return ToolResult.err(id, e.message())
         Result.Ok(maybe) -> maybe
       end
 
-    (conn, added) = EventStore.add(conn, name, content, occurred_at)
+    added = EventStore.add(repo, name, content, occurred_at)
 
     match EntityStore.required(added, name)
       Result.Err(e) ->
-        (ToolResult.err(id, e.message()), conn)
+        ToolResult.err(id, e.message())
 
       Result.Ok(pair) ->
         (event, entity) = pair
-        conn = Embedding.embed_event(conn, embedder, entity, event)
-        (ToolResult.ok(id, event.to_json()), conn)
+        Embedding.embed_event(repo, embedder, entity, event)
+        ToolResult.ok(id, event.to_json())
     end
   end
 
   @doc """
   Fetch the recent events of an entity.
   """
-  fn recent(arguments: JSONValue, id: JSONValue, conn: Connection)
-    -> (Response, Connection)
-
+  fn recent(arguments: JSONValue, id: JSONValue, repo: Repo) -> Response
     name =
       match JSON.get(arguments, "name")
         Option.Some(text: String) when not text.empty?() -> text
-        _ -> return (ToolResult.err(id, "name is required"), conn)
+        _ -> return ToolResult.err(id, "name is required")
       end
 
     limit = JsonUtil.get_int(arguments, "limit").or(EventStore.RECENT_EVENTS)
 
     if limit < 1 or limit > MCP.MAX_SEARCH_LIMIT
-      return (
-        ToolResult.err(
-          id,
-          "limit must be between 1 and #{MCP.MAX_SEARCH_LIMIT}",
-        ),
-        conn
+      return ToolResult.err(
+        id,
+        "limit must be between 1 and #{MCP.MAX_SEARCH_LIMIT}",
       )
     end
 
-    (conn, found) = EventStore.recent(conn, name, limit)
-    (ToolResult.render(id, recent_payload(name, found)), conn)
+    found = EventStore.recent(repo, name, limit)
+    ToolResult.render(id, recent_payload(name, found))
   end
 
   @doc """
   Remove an event by id.
   """
-  fn remove(arguments: JSONValue, id: JSONValue, conn: Connection)
-    -> (Response, Connection)
-
+  fn remove(arguments: JSONValue, id: JSONValue, repo: Repo) -> Response
     event_id =
       match JsonUtil.get_int(arguments, "id")
         Option.Some(number) -> number
-        Option.None -> return (ToolResult.err(id, "id is required"), conn)
+        Option.None -> return ToolResult.err(id, "id is required")
       end
 
-    (conn, removed) = EventStore.remove(conn, event_id)
+    removed = EventStore.remove(repo, event_id)
 
-    (
-      ToolResult.deleted(
-        id,
-        removed,
-        "deleted event #{event_id}",
-        "no event with id #{event_id}",
-      ),
-      conn
+    ToolResult.deleted(
+      id,
+      removed,
+      "deleted event #{event_id}",
+      "no event with id #{event_id}",
     )
   end
 

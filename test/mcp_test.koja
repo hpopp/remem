@@ -1,4 +1,6 @@
 alias HTTP.Response
+alias Pooler.Config as PoolConfig
+alias Pooler.Pool
 alias Postgres.Config as DbConfig
 alias Postgres.Connection
 alias Scout.Client
@@ -76,26 +78,25 @@ struct MCPTest
   end
 
   test "create_entity refuses a near-duplicate unless confirmed"
-    conn = try connect()
-    conn = Migrator.run(conn) rescue e -> fail "migrate: #{e.message()}"
-    conn = try cleanup(conn)
+    repo = try start_repo()
+    try cleanup(repo)
 
     # The embedder is never reached, since no observations are sent.
     client = Client.start() rescue e -> fail "client: #{e.message()}"
     embedder = Embedder{client: client, url: "http://127.0.0.1:1"}
 
-    (response, conn) = MCP.handle(
+    response = MCP.handle(
       create_call(1, "itest-mcp-guard", false),
-      conn,
+      repo,
       embedder,
     )
 
     text = try body_text(response)
     assert text.contains?("\"isError\":false"), "first create should succeed: #{text}"
 
-    (response, conn) = MCP.handle(
+    response = MCP.handle(
       create_call(2, "Itest MCP Guard", false),
-      conn,
+      repo,
       embedder,
     )
 
@@ -103,27 +104,17 @@ struct MCPTest
     assert text.contains?("\"isError\":true"), "near-duplicate create should be refused: #{text}"
     assert text.contains?("similar entities exist"), "refusal should name the similar entities: #{text}"
 
-    (response, conn) = MCP.handle(
+    response = MCP.handle(
       create_call(3, "Itest MCP Guard", true),
-      conn,
+      repo,
       embedder,
     )
 
     text = try body_text(response)
     assert text.contains?("\"isError\":false"), "confirmed create should succeed: #{text}"
 
-    (conn, outcome) = conn.query(
-      "DELETE FROM entities WHERE name ILIKE 'itest%'",
-    )
-
-    match outcome
-      Result.Err(e) -> fail "cleanup: #{e.message()}"
-      Result.Ok(_) -> ()
-    end
-
-    match conn.close()
-      _ -> ()
-    end
+    try cleanup(repo)
+    _ = repo.pool.stop()
   end
 
   priv fn create_call(id: Int, name: String, confirm: Bool) -> JSON.Value
@@ -142,21 +133,43 @@ struct MCPTest
     response.text() rescue _ -> fail "response body is not UTF-8"
   end
 
-  priv fn connect -> Connection ! Test.Failure
-    config = DbConfig.new("127.0.0.1", 5435, "postgres", "remem")
+  # Runs pending migrations on a dedicated connection, then starts a
+  # `Repo` over a pool of one connection.
+  priv fn start_repo -> Repo ! Test.Failure
+    conn = try connect()
+    migrated = Migrator.run(conn) rescue e -> fail "migrate: #{e.message()}"
+    _ = migrated.close()
 
-    Connection.connect(config)
+    config = db_config()
+
+    create =
+      fn () -> Result<Connection, String>
+        Connection.connect(config).map_err(e -> e.message())
+      end
+
+    pool = Pool.start(
+      PoolConfig{
+        create: create,
+        destroy: Option.Some(fn (db: Connection) -> () _ = db.close() end),
+        size: 1,
+      },
+    )
+      rescue _ -> fail "the pool did not start"
+
+    Repo{pool: pool}
+  end
+
+  priv fn db_config -> DbConfig
+    DbConfig.new("127.0.0.1", 5435, "postgres", "remem")
+  end
+
+  priv fn connect -> Connection ! Test.Failure
+    Connection.connect(db_config())
       rescue e -> fail "connect (is docker compose up?): #{e.message()}"
   end
 
-  priv fn cleanup(conn: Connection) -> Connection ! Test.Failure
-    (conn, outcome) = conn.query(
-      "DELETE FROM entities WHERE name ILIKE 'itest%'",
-    )
-
-    match outcome
-      Result.Err(e) -> fail "cleanup: #{e.message()}"
-      Result.Ok(_) -> conn
-    end
+  priv fn cleanup(repo: Repo) ! Test.Failure
+    _ = repo.execute("DELETE FROM entities WHERE name ILIKE 'itest%'")
+      rescue e -> fail "cleanup: #{e.message()}"
   end
 end

@@ -10,26 +10,28 @@ struct Database.Query
   Unwrap a driver outcome. Wrap a driver error with
   `Error.from_postgres`.
   """
-  fn result(outcome: Result<QueryResult, Postgres.Error>) -> QueryResult ! Error
+  def result(outcome: Result<QueryResult, Postgres.Error>)
+    -> QueryResult ! Error
+
     outcome rescue e -> fail Error.from_postgres(e)
   end
 
   @doc """
   Return the row count of an UPDATE or DELETE.
   """
-  fn affected_rows(result: QueryResult) -> Int
+  def affected_rows(result: QueryResult) -> Int
     affected(result.tag)
   end
 
   @doc """
   Check that a statement succeeded. The result does not matter.
   """
-  fn done(outcome: Result<QueryResult, Postgres.Error>) ! Error
+  def done(outcome: Result<QueryResult, Postgres.Error>) ! Error
     _ = try result(outcome)
   end
 
   # Reads the row count out of an `UPDATE n` or `DELETE n` command tag.
-  priv fn affected(tag: String) -> Int
+  priv def affected(tag: String) -> Int
     match tag.split(" ").get(1)
       Option.None -> 0
       Option.Some(text) -> text.to_int() rescue _ -> 0

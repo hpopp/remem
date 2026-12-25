@@ -20,7 +20,7 @@ struct Params
   Read the request body as JSON. A body that is not UTF-8 or not JSON
   fails with `Validation`. The shape of the value is not checked.
   """
-  fn body(c: Conn) -> JSONValue ! Error
+  def body(c: Conn) -> JSONValue ! Error
     text = c.body.to_string()
       rescue _ -> fail Error.Validation("request body is not valid UTF-8")
 
@@ -31,14 +31,14 @@ struct Params
   @doc """
   Read the `:name` path parameter. The router has already decoded it.
   """
-  fn name(c: Conn) -> String
+  def name(c: Conn) -> String
     c.param("name").or("")
   end
 
   @doc """
   Read the `:id` path parameter as an integer.
   """
-  fn id(c: Conn) -> Int ! Error
+  def id(c: Conn) -> Int ! Error
     text = c.param("id").or("")
 
     text.to_int()
@@ -48,7 +48,7 @@ struct Params
   @doc """
   Read and bound the `limit` and `offset` pagination parameters.
   """
-  fn page(c: Conn) -> (Int, Int) ! Error
+  def page(c: Conn) -> (Int, Int) ! Error
     limit = try Params.limit(c, Params.DEFAULT_PAGE_LIMIT)
     offset = try Params.int(c, "offset", 0)
 
@@ -63,7 +63,7 @@ struct Params
   Read the `limit` query parameter, `default` when absent, and
   bound it to the page rules.
   """
-  fn limit(c: Conn, default: Int) -> Int ! Error
+  def limit(c: Conn, default: Int) -> Int ! Error
     limit = try Params.int(c, "limit", default)
 
     if limit < 1 or limit > Params.MAX_PAGE_LIMIT
@@ -77,7 +77,7 @@ struct Params
   Read the `name` query parameter as an integer. If the parameter is
   absent, return `default`.
   """
-  fn int(c: Conn, name: String, default: Int) -> Int ! Error
+  def int(c: Conn, name: String, default: Int) -> Int ! Error
     match c.query_param(name)
       Option.None -> default
       Option.Some(text) ->

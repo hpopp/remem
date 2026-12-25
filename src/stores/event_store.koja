@@ -18,7 +18,7 @@ struct Event: JSON.Encoding
   @doc """
   Encode the event as JSON.
   """
-  fn to_json(self) -> JSON.Value
+  def to_json(self) -> JSON.Value
     [
       "id": self.id.to_json(),
       "content": self.content,
@@ -60,7 +60,7 @@ struct EventStore
   with its entity, which the caller embeds, or `None` for an unknown
   name.
   """
-  fn add(
+  def add(
     repo: Repo,
     name: String,
     content: String,
@@ -102,7 +102,9 @@ struct EventStore
   `occurred_at` first, or `None` for an unknown name. `limit` is
   validated by the caller.
   """
-  fn recent(repo: Repo, name: String, limit: Int) -> Option<List<Event>> ! Error
+  def recent(repo: Repo, name: String, limit: Int)
+    -> Option<List<Event>> ! Error
+
     match try entity_id(repo, name)
       Option.None -> return Option.None
       Option.Some(_) -> ()
@@ -125,7 +127,7 @@ struct EventStore
   Delete an event by id and touch its entity. Return `true` when a
   row was removed.
   """
-  fn remove(repo: Repo, id: Int) -> Bool ! Error
+  def remove(repo: Repo, id: Int) -> Bool ! Error
     changed = try repo.execute("""
       WITH removed AS (
         DELETE FROM events WHERE id = $1 RETURNING entity_id
@@ -142,7 +144,7 @@ struct EventStore
   statement. `ids` and `vectors` pair up by position. Rows deleted
   mid-flight are skipped. Return the number of updated rows.
   """
-  fn set_embeddings(repo: Repo, ids: List<Int>, vectors: List<String>)
+  def set_embeddings(repo: Repo, ids: List<Int>, vectors: List<String>)
     -> Int ! Error
 
     pairs: List<JSONValue> = List.new()
@@ -166,7 +168,7 @@ struct EventStore
   Return up to `limit` events with no embedding yet, oldest first,
   with their entity's name and type. The backfill drains this.
   """
-  fn unembedded(repo: Repo, limit: Int) -> List<PendingEvent> ! Error
+  def unembedded(repo: Repo, limit: Int) -> List<PendingEvent> ! Error
     result = try repo.query("""
       SELECT v.id, e.name, e.type, v.content, v.occurred_at::text
       FROM events v
@@ -183,7 +185,7 @@ struct EventStore
   Clear every event embedding an entity holds, so the backfill
   recomputes them under a new name.
   """
-  fn clear_embeddings(repo: Repo, entity_id: Int) ! Error
+  def clear_embeddings(repo: Repo, entity_id: Int) ! Error
     _ = try repo.execute(
       "UPDATE events SET embedding = NULL WHERE entity_id = $1",
       [Value.int(entity_id)],
@@ -191,7 +193,7 @@ struct EventStore
   end
 
   # Resolves a name to its id without touching the entity, for reads.
-  priv fn entity_id(repo: Repo, name: String) -> Option<Int> ! Error
+  priv def entity_id(repo: Repo, name: String) -> Option<Int> ! Error
     result = try repo.query(
       "SELECT id FROM entities WHERE name = $1",
       [Value.string(name)],
@@ -202,7 +204,7 @@ struct EventStore
 
   # Row mapping can fail on an unreadable timestamp, so these loop
   # with `try` instead of mapping.
-  priv fn events_from(result: QueryResult) -> List<Event> ! Error
+  priv def events_from(result: QueryResult) -> List<Event> ! Error
     events: List<Event> = List.new()
 
     for row in result.rows
@@ -212,7 +214,7 @@ struct EventStore
     events
   end
 
-  priv fn pending_from(result: QueryResult) -> List<PendingEvent> ! Error
+  priv def pending_from(result: QueryResult) -> List<PendingEvent> ! Error
     pending: List<PendingEvent> = List.new()
 
     for row in result.rows
@@ -231,7 +233,7 @@ struct EventStore
   end
 
   # Column order: id, content, occurred_at, created_at, updated_at.
-  priv fn row_to_event(row: List<Value>) -> Event ! Error
+  priv def row_to_event(row: List<Value>) -> Event ! Error
     Event{
       content: Database.Row.text_at(row, 1),
       created_at: try Database.Row.time(Database.Row.text_at(row, 3)),

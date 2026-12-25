@@ -10,7 +10,7 @@ struct ToolCatalog
   @doc """
   Build the list of tools that `tools/list` returns.
   """
-  fn tools -> JSONValue
+  def tools -> JSONValue
     search_description = "Search the memory graph with a natural " <>
       "language query. Ranking is hybrid: semantic similarity over " <>
       "individual observations plus fuzzy entity name matching. Each " <>
@@ -212,31 +212,31 @@ struct ToolCatalog
     ]
   end
 
-  priv fn tool(name: String, description: String, schema: JSONValue)
+  priv def tool(name: String, description: String, schema: JSONValue)
     -> JSONValue
 
     ["name": name, "description": description, "inputSchema": schema]
   end
 
-  priv fn object_schema(properties: JSON.Object, required: List<String>)
+  priv def object_schema(properties: JSON.Object, required: List<String>)
     -> JSONValue
 
     ["type": "object", "properties": properties, "required": required.to_json()]
   end
 
-  priv fn string_prop(description: String) -> JSONValue
+  priv def string_prop(description: String) -> JSONValue
     ["type": "string", "description": description]
   end
 
-  priv fn int_prop(description: String) -> JSONValue
+  priv def int_prop(description: String) -> JSONValue
     ["type": "integer", "description": description]
   end
 
-  priv fn bool_prop(description: String) -> JSONValue
+  priv def bool_prop(description: String) -> JSONValue
     ["type": "boolean", "description": description]
   end
 
-  priv fn string_array_prop(description: String) -> JSONValue
+  priv def string_array_prop(description: String) -> JSONValue
     ["type": "array", "items": ["type": "string"], "description": description]
   end
 end

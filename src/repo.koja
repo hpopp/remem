@@ -16,7 +16,7 @@ struct Repo
   Run a statement that changes rows. Return the number of changed
   rows.
   """
-  fn execute(self, sql: String, params: List<Value> = []) -> Int ! Error
+  def execute(self, sql: String, params: List<Value> = []) -> Int ! Error
     result = try self.query(sql, params)
     Database.Query.affected_rows(result)
   end
@@ -27,17 +27,17 @@ struct Repo
   `Duplicate` and any other driver error is `Database`. The call runs
   in a `db.query` span.
   """
-  fn query(self, sql: String, params: List<Value> = []) -> QueryResult ! Error
+  def query(self, sql: String, params: List<Value> = []) -> QueryResult ! Error
     checkout_ms = self.checkout_ms
     pool = self.pool
 
-    try Trace.span("db.query", fn (span: Trace.Span)
+    try Trace.span("db.query", fn (span: Trace.Span) ->
         span.attribute("db.system", "postgresql")
         Error.mark_span(span, run(pool, checkout_ms, sql, params))
       end)
   end
 
-  priv fn run(
+  priv def run(
     pool: Pool<Connection>,
     checkout_ms: Int,
     sql: String,

@@ -25,9 +25,9 @@ struct Server
   `router`. If `exporter` is enabled, open a server span for each
   request except health probes.
   """
-  fn config(router: Router, exporter: Exporter) -> RangerConfig
+  def config(router: Router, exporter: Exporter) -> RangerConfig
     handler =
-      fn (request: Request) -> Response
+      fn (request: Request) ->
         started = Instant.now()
 
         if health_probe?(request) or not exporter.enabled?()
@@ -38,12 +38,10 @@ struct Server
       end
 
     error_response =
-      fn (status: Status, message: String) -> Response
-        Render.raw(status, message)
-      end
+      fn (status: Status, message: String) -> Render.raw(status, message) end
 
     on_reject =
-      fn (status: Status)
+      fn (status: Status) ->
         match status.code
           400 -> Log.warn("Rejected an unparseable request with 400.")
           408 -> Log.warn("Rejected a slow request with 408.")
@@ -68,7 +66,7 @@ struct Server
   # follows the response code. The access line is written inside the
   # span, so its record carries the trace. Handlers below open children
   # through `Trace.span` and read nothing off the conn.
-  priv fn traced_dispatch(router: Router, request: Request, started: Instant)
+  priv def traced_dispatch(router: Router, request: Request, started: Instant)
     -> Response
 
     method = request.method.to_string()
@@ -78,7 +76,7 @@ struct Server
     Trace.root(
       "#{method} #{request.uri.path}",
       Trace.RootOptions{kind: Trace.SpanKind.Server, parent: parent},
-      fn (span: Trace.Span) -> Response
+      fn (span: Trace.Span) ->
         span.attribute("http.request.method", Attribute.from(method))
         span.attribute("url.path", Attribute.from(request.uri.path))
 
@@ -108,7 +106,7 @@ struct Server
   # Successful health probes are the exception, since they arrive
   # every few seconds and would drown the log. A failed probe still
   # logs so a sick database shows up.
-  priv fn dispatch_logged(router: Router, request: Request, started: Instant)
+  priv def dispatch_logged(router: Router, request: Request, started: Instant)
     -> Response
 
     response = router.dispatch(request)
@@ -147,7 +145,7 @@ struct Server
   # Formats an elapsed time the way `koja test` does. The unit follows
   # the size, so `452µs` below one millisecond, `3ms` below one
   # second, and `1.2s` from there.
-  priv fn elapsed_text(duration: Duration) -> String
+  priv def elapsed_text(duration: Duration) -> String
     microseconds = duration.to_microseconds()
 
     cond
@@ -167,7 +165,7 @@ struct Server
   # application, so it makes the positive claim that a 2xx or 3xx
   # completed successfully. A 4xx is the client's mistake and gets no
   # opinion, and a 5xx is an error.
-  priv fn span_status(code: Int) -> Trace.Status
+  priv def span_status(code: Int) -> Trace.Status
     cond
       code >= 500 -> Trace.Status.Error("HTTP #{code}")
       code >= 400 -> Trace.Status.Unset
@@ -177,13 +175,13 @@ struct Server
 
   # True for a `GET /health`. Probes are neither traced nor, when they
   # pass, logged.
-  priv fn health_probe?(request: Request) -> Bool
+  priv def health_probe?(request: Request) -> Bool
     request.method == Method.Get and request.uri.path == "/health"
   end
 
   # The query of the request target. `None` when the target has no
   # query or an empty one.
-  priv fn query(request: Request) -> Option<String>
+  priv def query(request: Request) -> Option<String>
     match request.uri.query
       Option.Some(text) when not text.empty?() -> Option.Some(text)
       _ -> Option.None

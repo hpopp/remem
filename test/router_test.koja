@@ -259,11 +259,11 @@ struct RouterTest
     _ = repo.pool.stop()
   end
 
-  priv fn request(method: Method, path: String, body: String) -> Request
+  priv def request(method: Method, path: String, body: String) -> Request
     request_with_headers(method, path, body, Headers.new())
   end
 
-  priv fn request_with_headers(
+  priv def request_with_headers(
     method: Method,
     path: String,
     body: String,
@@ -286,11 +286,11 @@ struct RouterTest
     }
   end
 
-  priv fn body_text(response: Response) -> String ! Test.Failure
+  priv def body_text(response: Response) -> String ! Test.Failure
     response.text() rescue _ -> fail "response body is not UTF-8"
   end
 
-  priv fn bearer -> Headers
+  priv def bearer -> Headers
     Headers.new().set("Authorization", "Bearer test-key")
   end
 
@@ -298,9 +298,9 @@ struct RouterTest
   # that passes against it never touched the database. The factory
   # fails rather than connect, and the pool logs that once before it
   # stops.
-  priv fn broken_pool -> Pool<Connection>
+  priv def broken_pool -> Pool<Connection>
     create =
-      fn () -> Result<Connection, String>
+      fn ->
         broken: Result<Connection, String> = Result.Err("no database in test")
         broken
       end
@@ -310,28 +310,25 @@ struct RouterTest
     pool
   end
 
-  priv fn test_embedder -> Embedder
+  priv def test_embedder -> Embedder
     Embedder{client: Client.start().unwrap(), url: "http://127.0.0.1:1"}
   end
 
   # Runs pending migrations on a dedicated connection, then starts a
   # `Repo` over a pool of one connection.
-  priv fn start_repo -> Repo ! Test.Failure
+  priv def start_repo -> Repo ! Test.Failure
     conn = try connect()
     migrated = Migrator.run(conn) rescue e -> fail "migrate: #{e.message()}"
     _ = migrated.close()
 
     config = db_config()
 
-    create =
-      fn () -> Result<Connection, String>
-        Connection.connect(config).map_err(e -> e.message())
-      end
+    create = fn -> Connection.connect(config).map_err(e -> e.message()) end
 
     pool = Pool.start(
       PoolConfig{
         create: create,
-        destroy: Option.Some(fn (db: Connection) -> () _ = db.close() end),
+        destroy: Option.Some(fn (db: Connection) -> _ = db.close() end),
         size: 1,
       },
     )
@@ -340,16 +337,16 @@ struct RouterTest
     Repo{pool: pool}
   end
 
-  priv fn db_config -> DbConfig
+  priv def db_config -> DbConfig
     DbConfig.new("127.0.0.1", 5435, "postgres", "remem")
   end
 
-  priv fn connect -> Connection ! Test.Failure
+  priv def connect -> Connection ! Test.Failure
     Connection.connect(db_config())
       rescue e -> fail "connect (is docker compose up?): #{e.message()}"
   end
 
-  priv fn clear_prune_rows(repo: Repo) ! Test.Failure
+  priv def clear_prune_rows(repo: Repo) ! Test.Failure
     _ = repo.execute("DELETE FROM search_log WHERE query = 'itest-prune'")
       rescue e -> fail "cleanup: #{e.message()}"
   end

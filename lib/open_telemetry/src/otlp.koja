@@ -10,7 +10,7 @@ struct OTLP
   Encode one attribute as an OTLP `AnyValue`. Integers travel as
   decimal strings, which is how OTLP/JSON carries 64-bit values.
   """
-  fn attribute(attr: Trace.Attribute) -> Value
+  def attribute(attr: Trace.Attribute) -> Value
     match attr.value
       b: Bool -> ["boolValue": b]
       f: Float -> ["doubleValue": f.to_json()]
@@ -22,7 +22,7 @@ struct OTLP
   @doc """
   Encode an attribute map as an OTLP `KeyValue` list.
   """
-  fn attributes(map: Map<String, Trace.Attribute>) -> Value
+  def attributes(map: Map<String, Trace.Attribute>) -> Value
     items: List<Value> = List.new()
 
     for (key, value) in map
@@ -35,7 +35,7 @@ struct OTLP
   @doc """
   Return the OTLP wire code for a span kind.
   """
-  fn kind_code(kind: Trace.SpanKind) -> Int
+  def kind_code(kind: Trace.SpanKind) -> Int
     match kind
       Trace.SpanKind.Client -> 3
       Trace.SpanKind.Internal -> 1
@@ -47,7 +47,7 @@ struct OTLP
   Encode a finished span as an OTLP `Span` object. Ids are lowercase
   hex and times are nanoseconds since the epoch as decimal strings.
   """
-  fn span(record: Trace.SpanRecord) -> Value
+  def span(record: Trace.SpanRecord) -> Value
     fields: List<(String, Value)> = [
       ("traceId", Base.encode16(record.context.trace_id())),
       ("spanId", Base.encode16(record.context.span_id())),
@@ -75,7 +75,7 @@ struct OTLP
   @doc """
   Encode a status for OTLP. `Unset` produces no status object.
   """
-  fn status(status: Trace.Status) -> Option<Value>
+  def status(status: Trace.Status) -> Option<Value>
     match status
       Trace.Status.Error(message) ->
         error: Value = ["code": 2, "message": message]
@@ -93,7 +93,7 @@ struct OTLP
   @doc """
   Encode a batch of spans under one resource and one scope.
   """
-  fn traces(
+  def traces(
     resource: Map<String, Trace.Attribute>,
     spans: List<Trace.SpanRecord>,
   ) -> String
@@ -115,7 +115,7 @@ struct OTLP
     JSON.encode(request)
   end
 
-  priv fn nanos(at: Timestamp) -> Value
+  priv def nanos(at: Timestamp) -> Value
     "#{at.since_epoch.to_nanoseconds()}"
   end
 end

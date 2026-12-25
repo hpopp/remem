@@ -10,7 +10,7 @@ struct EventTools
   @doc """
   Add an event to an entity.
   """
-  fn add(arguments: JSONValue, id: JSONValue, repo: Repo, embedder: Embedder)
+  def add(arguments: JSONValue, id: JSONValue, repo: Repo, embedder: Embedder)
     -> Response
 
     name =
@@ -47,7 +47,7 @@ struct EventTools
   @doc """
   Fetch the recent events of an entity.
   """
-  fn recent(arguments: JSONValue, id: JSONValue, repo: Repo) -> Response
+  def recent(arguments: JSONValue, id: JSONValue, repo: Repo) -> Response
     name =
       match JSON.get(arguments, "name")
         Option.Some(text: String) when not text.empty?() -> text
@@ -70,7 +70,7 @@ struct EventTools
   @doc """
   Remove an event by id.
   """
-  fn remove(arguments: JSONValue, id: JSONValue, repo: Repo) -> Response
+  def remove(arguments: JSONValue, id: JSONValue, repo: Repo) -> Response
     event_id =
       match JsonUtil.get_int(arguments, "id")
         Option.Some(number) -> number
@@ -87,7 +87,7 @@ struct EventTools
     )
   end
 
-  priv fn recent_payload(
+  priv def recent_payload(
     name: String,
     found: Result<Option<List<Event>>, Error>,
   ) -> JSONValue ! Error

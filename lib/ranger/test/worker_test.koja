@@ -68,8 +68,10 @@ test "the last request of the budget closes the connection"
 
   try require(client.write_all("GET /a HTTP/1.1\r\nHost: x\r\n\r\n"))
   (first, rest) = try read_response(client, Method.Get, <<>>)
+
   try require(client.write_all("GET /b HTTP/1.1\r\nHost: x\r\n\r\n"))
   (second, _) = try read_response(client, Method.Get, rest)
+
   closed = expect_closed(client)
   close_connection(listener, client)
 
@@ -198,7 +200,7 @@ test "on_request gets the request, the response, and the elapsed time"
   journal = spawn Journal.start(())
 
   observe =
-    fn (request: Request, response: Response, elapsed: Duration)
+    fn (request: Request, response: Response, elapsed: Duration) ->
       timed = elapsed.value >= 0 ? "timed" : "not timed"
       note = "#{request.uri.path} #{response.status.code} #{timed}"
       journal.cast(JournalMsg.Note(note))
@@ -221,7 +223,7 @@ test "the response to a HEAD request goes out with no body"
   journal = spawn Journal.start(())
 
   observe =
-    fn (request: Request, response: Response, elapsed: Duration)
+    fn (request: Request, response: Response, elapsed: Duration) ->
       journal.cast(JournalMsg.Note("#{response.body.byte_size()}"))
     end
 
@@ -249,7 +251,7 @@ priv const BODY_CAP: Int = 8
 priv const HEADER_CAP: Int = 128
 
 # A handler that answers "hello" and sets no `Content-Length`.
-priv fn bare(request: Request) -> Response
+priv def bare(request: Request) -> Response
   Response{
     body: "hello".to_binary(),
     headers: Headers.new(),
@@ -258,7 +260,7 @@ priv fn bare(request: Request) -> Response
 end
 
 # Returns a config with small caps, so a short request passes them.
-priv fn capped -> Config
+priv def capped -> Config
   Config{handler: &echo/1}
     .with_max_body_bytes(BODY_CAP)
     .with_max_header_bytes(HEADER_CAP)
@@ -266,7 +268,7 @@ end
 
 # Sends `raw` to a worker with `config`. Fails unless the worker
 # answers with `code` and `message`, tells `on_reject`, and closes.
-priv fn expect_rejection(
+priv def expect_rejection(
   port: Int,
   config: Config,
   raw: String,
@@ -277,7 +279,9 @@ priv fn expect_rejection(
   journal = spawn Journal.start(())
 
   observe =
-    fn (status: Status) journal.cast(JournalMsg.Note("#{status.code}")) end
+    fn (status: Status) ->
+      journal.cast(JournalMsg.Note("#{status.code}"))
+    end
 
   (listener, client) = try open_connection(port, config.with_on_reject(observe))
 
@@ -296,7 +300,7 @@ priv fn expect_rejection(
 end
 
 # Returns `count` bytes of text.
-priv fn filler(count: Int) -> String
+priv def filler(count: Int) -> String
   text = ""
 
   while text.byte_length() < count
@@ -307,12 +311,12 @@ priv fn filler(count: Int) -> String
 end
 
 # A handler that answers with `large_body`.
-priv fn large(request: Request) -> Response
+priv def large(request: Request) -> Response
   Response.new(Status.ok(), large_body())
 end
 
 # Returns a 1 MiB body, which is larger than a loopback socket buffer.
-priv fn large_body -> Binary
+priv def large_body -> Binary
   body = <<120>>
   doubled = 0
 
@@ -325,6 +329,6 @@ priv fn large_body -> Binary
 end
 
 # A timeout short enough to keep a test fast.
-priv fn short_wait -> Duration
+priv def short_wait -> Duration
   Duration.new(100, Duration.Unit.Milliseconds)
 end

@@ -18,7 +18,7 @@ struct Routes
   leaves the pool, and so do the 400, 404, and 405 answers the router
   renders through `on_reject`.
   """
-  fn build(repo: Repo, embedder: Embedder, api_key: Option<String>) -> Router
+  def build(repo: Repo, embedder: Embedder, api_key: Option<String>) -> Router
     entities = EntityController{embedder: embedder, repo: repo}
     events = EventController{embedder: embedder, repo: repo}
     relations = RelationController{repo: repo}
@@ -26,7 +26,7 @@ struct Routes
     meta = MetaController{embedder: embedder, repo: repo}
 
     auth =
-      fn (c: Conn) -> Conn
+      fn (c: Conn) ->
         exempt = c.method == Method.Get and c.path == "/health"
 
         if exempt or authorized?(c, api_key)
@@ -66,7 +66,7 @@ end
 
 # Renders the answers the router gives without a handler in the
 # service error shape.
-priv fn reject(c: Conn, rejection: Rejection) -> Conn
+priv def reject(c: Conn, rejection: Rejection) -> Conn
   message =
     match rejection
       Rejection.BadRequest(_) ->
@@ -82,7 +82,7 @@ priv fn reject(c: Conn, rejection: Rejection) -> Conn
   Render.failure(c, rejection.status(), message)
 end
 
-priv fn authorized?(c: Conn, api_key: Option<String>) -> Bool
+priv def authorized?(c: Conn, api_key: Option<String>) -> Bool
   match api_key
     Option.None ->
       true
@@ -97,7 +97,7 @@ end
 
 # Compares the full strings even after a mismatch, so timing does
 # not reveal how much of the key matched. Length still short-circuits.
-priv fn secure_equal?(a: String, b: String) -> Bool
+priv def secure_equal?(a: String, b: String) -> Bool
   if a.length() != b.length()
     return false
   end

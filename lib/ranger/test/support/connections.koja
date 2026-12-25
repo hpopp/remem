@@ -21,11 +21,11 @@ end
 priv struct Journal: Process<(), JournalMsg, List<String>>
   notes: List<String> = []
 
-  fn start(config: ()) -> Self ! Process.StopReason
+  def start(config: ()) -> Self ! Process.StopReason
     Journal{}
   end
 
-  fn handle(self, msg: JournalMsg, from: Option<ReplyTo<List<String>>>)
+  def handle(self, msg: JournalMsg, from: Option<ReplyTo<List<String>>>)
     -> Process.Step<Self>
 
     match msg
@@ -41,7 +41,7 @@ priv struct Journal: Process<(), JournalMsg, List<String>>
 end
 
 # Closes the client and the listener of a test.
-priv fn close_connection(listener: TCPListener, client: TCPSocket)
+priv def close_connection(listener: TCPListener, client: TCPSocket)
   match client.close()
     _ -> ()
   end
@@ -53,14 +53,14 @@ end
 
 # A handler that answers with the request body, and with the request
 # path in `X-Path`.
-priv fn echo(request: Request) -> Response
+priv def echo(request: Request) -> Response
   response = Response.new(Status.ok(), request.body)
   response.headers = response.headers.set("X-Path", request.uri.path)
   response
 end
 
 # Fails unless the worker closed the connection.
-priv fn expect_closed(client: TCPSocket) ! Test.Failure
+priv def expect_closed(client: TCPSocket) ! Test.Failure
   match client.read(1, ReaderOptions{timeout: patience()})
     Result.Ok(chunk) ->
       assert chunk.byte_size() == 0, "the worker sent bytes after its response"
@@ -70,7 +70,7 @@ end
 
 # Binds a loopback listener on `port`, connects a client, and starts
 # a worker with `config` on the accepted socket.
-priv fn open_connection(port: Int, config: Config)
+priv def open_connection(port: Int, config: Config)
   -> (TCPListener, TCPSocket) ! Test.Failure
 
   addr = SocketAddress{ip: IPAddress.LOOPBACK, port: port}
@@ -82,14 +82,14 @@ priv fn open_connection(port: Int, config: Config)
 end
 
 # A limit long enough that only a broken test reaches it.
-priv fn patience -> Option<Duration>
+priv def patience -> Option<Duration>
   Option.Some(Duration.new(5, Duration.Unit.Seconds))
 end
 
 # Reads one response to a `method` request from the client. `buffered`
 # holds the bytes that an earlier read took past its response. Returns
 # the response and the bytes after it.
-priv fn read_response(client: TCPSocket, method: Method, buffered: Binary)
+priv def read_response(client: TCPSocket, method: Method, buffered: Binary)
   -> (Response, Binary) ! Test.Failure
 
   body: Binary = <<>>

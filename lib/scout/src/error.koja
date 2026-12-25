@@ -33,7 +33,7 @@ enum Error
   @doc """
   Returns a description of the failure.
   """
-  fn message(self) -> String
+  def message(self) -> String
     match self
       Error.BodyTooLarge -> "the response body is larger than the limit"
       Error.Connection(cause) -> Error.cause_message(cause)
@@ -46,7 +46,7 @@ enum Error
     end
   end
 
-  priv fn cause_message(cause: SocketError | IOError | TLSError) -> String
+  priv def cause_message(cause: SocketError | IOError | TLSError) -> String
     match cause
       socket_error: SocketError -> socket_error.message()
       io_error: IOError -> io_error.message()

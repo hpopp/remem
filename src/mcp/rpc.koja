@@ -11,14 +11,14 @@ struct RPC
   @doc """
   Build a JSON-RPC success response for `id`.
   """
-  fn result(id: JSONValue, result: JSONValue) -> Response
+  def result(id: JSONValue, result: JSONValue) -> Response
     http_json(["jsonrpc": "2.0", "id": id, "result": result])
   end
 
   @doc """
   Build a JSON-RPC error response with `code` and `message`.
   """
-  fn error(id: JSONValue, code: Int, message: String) -> Response
+  def error(id: JSONValue, code: Int, message: String) -> Response
     http_json(
       [
         "jsonrpc": "2.0",
@@ -31,11 +31,11 @@ struct RPC
   @doc """
   Build the empty 202 response that answers a notification.
   """
-  fn accepted -> Response
+  def accepted -> Response
     Response.new(Status.new(202), "")
   end
 
-  priv fn http_json(body: JSONValue) -> Response
+  priv def http_json(body: JSONValue) -> Response
     response = Response.new(Status.ok(), JSON.encode(body))
     response.headers = response.headers.set("Content-Type", "application/json")
     response
@@ -51,21 +51,21 @@ struct ToolResult
   @doc """
   Build a successful tool result with `payload` as JSON text content.
   """
-  fn ok(id: JSONValue, payload: JSONValue) -> Response
+  def ok(id: JSONValue, payload: JSONValue) -> Response
     RPC.result(id, tool_result(JSON.encode(payload), false))
   end
 
   @doc """
   Build a successful tool result with `text` as its content.
   """
-  fn text(id: JSONValue, text: String) -> Response
+  def text(id: JSONValue, text: String) -> Response
     RPC.result(id, tool_result(text, false))
   end
 
   @doc """
   Log a warning and build a failed tool result with `message`.
   """
-  fn err(id: JSONValue, message: String) -> Response
+  def err(id: JSONValue, message: String) -> Response
     Log.warn("MCP tool returned an error. #{message}")
     RPC.result(id, tool_result(message, true))
   end
@@ -74,7 +74,7 @@ struct ToolResult
   Render a store outcome. Success renders the value as JSON, and
   failure renders the error's message.
   """
-  fn render<T: JSON.Encoding>(id: JSONValue, outcome: Result<T, Error>)
+  def render<T: JSON.Encoding>(id: JSONValue, outcome: Result<T, Error>)
     -> Response
 
     match outcome
@@ -87,7 +87,7 @@ struct ToolResult
   Render a delete. If a row went, the result is `text`. If nothing
   matched, the result is `missing` as an error.
   """
-  fn deleted(
+  def deleted(
     id: JSONValue,
     removed: Result<Bool, Error>,
     text: String,
@@ -101,7 +101,7 @@ struct ToolResult
     end
   end
 
-  priv fn tool_result(text: String, is_error: Bool) -> JSONValue
+  priv def tool_result(text: String, is_error: Bool) -> JSONValue
     ["content": [["type": "text", "text": text]], "isError": is_error]
   end
 end

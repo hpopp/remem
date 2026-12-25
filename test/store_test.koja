@@ -508,31 +508,31 @@ struct StoreTest
 
   # Creates a `tool` entity, bypassing the near-duplicate guard since
   # the fixtures share a prefix.
-  priv fn seed(repo: Repo, name: String, observations: List<String>)
+  priv def seed(repo: Repo, name: String, observations: List<String>)
     ! Test.Failure
 
     _ = EntityStore.create(repo, name, "tool", observations, true)
       rescue e -> fail "seed #{name}: #{e.message()}"
   end
 
-  priv fn id_of(row: (Int, String)) -> Int
+  priv def id_of(row: (Int, String)) -> Int
     (id, _) = row
     id
   end
 
-  priv fn content_of(row: (Int, String)) -> String
+  priv def content_of(row: (Int, String)) -> String
     (_, content) = row
     content
   end
 
-  priv fn relate(repo: Repo, from: String, to: String, kind: String)
+  priv def relate(repo: Repo, from: String, to: String, kind: String)
     ! Test.Failure
 
     _ = RelationStore.create(repo, from, to, kind)
       rescue e -> fail "relate #{from} #{kind} #{to}: #{e.message()}"
   end
 
-  priv fn required(found: Result<Option<Entity>, Error>, name: String)
+  priv def required(found: Result<Option<Entity>, Error>, name: String)
     -> Entity ! Test.Failure
 
     match found
@@ -547,7 +547,7 @@ struct StoreTest
     end
   end
 
-  priv fn required_event(
+  priv def required_event(
     added: Result<Option<(Event, Entity)>, Error>,
     label: String,
   ) -> (Event, Entity) ! Test.Failure
@@ -564,7 +564,7 @@ struct StoreTest
     end
   end
 
-  priv fn required_events(
+  priv def required_events(
     listed: Result<Option<List<Event>>, Error>,
     name: String,
   ) -> List<Event> ! Test.Failure
@@ -582,7 +582,7 @@ struct StoreTest
   end
 
   # A 768-dim unit vector along the given axis, as a pgvector literal.
-  priv fn axis_vector(axis: Int) -> String
+  priv def axis_vector(axis: Int) -> String
     parts: List<String> = List.new()
 
     for i in Range{start: 0, stop: 767}
@@ -594,22 +594,19 @@ struct StoreTest
 
   # Runs pending migrations on a dedicated connection, then starts a
   # `Repo` over a pool of one connection.
-  priv fn start_repo -> Repo ! Test.Failure
+  priv def start_repo -> Repo ! Test.Failure
     conn = try connect()
     migrated = Migrator.run(conn) rescue e -> fail "migrate: #{e.message()}"
     _ = migrated.close()
 
     config = db_config()
 
-    create =
-      fn () -> Result<Connection, String>
-        Connection.connect(config).map_err(e -> e.message())
-      end
+    create = fn -> Connection.connect(config).map_err(e -> e.message()) end
 
     pool = Pool.start(
       PoolConfig{
         create: create,
-        destroy: Option.Some(fn (db: Connection) -> () _ = db.close() end),
+        destroy: Option.Some(fn (db: Connection) -> _ = db.close() end),
         size: 1,
       },
     )
@@ -618,16 +615,16 @@ struct StoreTest
     Repo{pool: pool}
   end
 
-  priv fn db_config -> DbConfig
+  priv def db_config -> DbConfig
     DbConfig.new("127.0.0.1", 5435, "postgres", "remem")
   end
 
-  priv fn connect -> Connection ! Test.Failure
+  priv def connect -> Connection ! Test.Failure
     Connection.connect(db_config())
       rescue e -> fail "connect (is docker compose up?): #{e.message()}"
   end
 
-  priv fn cleanup(repo: Repo) ! Test.Failure
+  priv def cleanup(repo: Repo) ! Test.Failure
     _ = repo.execute("DELETE FROM entities WHERE name LIKE 'itest-%'")
       rescue e -> fail "cleanup: #{e.message()}"
   end

@@ -21,7 +21,7 @@ where `endpoint` comes from.
 """
 struct Config
   endpoint: Option<String> = Option.None
-  exporter: Option<fn (String) -> Result<(), Export.Error>> = Option.None
+  exporter: Option<(String -> Result<(), Export.Error>)> = Option.None
   flush_ms: Int = 5000
   max_batch: Int = 512
   resource: Map<String, Trace.Attribute> = [:]
@@ -79,7 +79,7 @@ struct Exporter
   @doc """
   Report whether finished spans reach a collector.
   """
-  fn enabled?(self) -> Bool
+  def enabled?(self) -> Bool
     match self.ref
       Option.Some(_) -> true
       Option.None -> false
@@ -90,7 +90,7 @@ struct Exporter
   Drain and export the queued spans now, and wait for the export to
   finish. A no-op exporter has nothing to flush and returns at once.
   """
-  fn flush(self, timeout_ms: Int = 5000) ! Exporter.Error
+  def flush(self, timeout_ms: Int = 5000) ! Exporter.Error
     match self.ref
       Option.None ->
         ()
@@ -107,7 +107,7 @@ struct Exporter
   @doc """
   Build an exporter that ships nothing.
   """
-  fn noop -> Exporter
+  def noop -> Exporter
     Exporter{ref: Option.None}
   end
 
@@ -115,7 +115,7 @@ struct Exporter
   Spawn an exporter process for `config`. If `config` names neither an
   exporter nor an endpoint, return a no-op exporter.
   """
-  fn start(config: Config) -> Exporter
+  def start(config: Config) -> Exporter
     exporter =
       match config.exporter
         Option.Some(export) -> Option.Some(export)
@@ -141,14 +141,14 @@ struct Exporter
   Stop the exporter process. Spans still queued in the runtime
   are not exported, so call `flush` first when they matter.
   """
-  fn stop(self)
+  def stop(self)
     match self.ref
       Option.Some(ref) -> ref.kill()
       Option.None -> ()
     end
   end
 
-  priv fn resource_attributes(config: Config) -> Map<String, Trace.Attribute>
+  priv def resource_attributes(config: Config) -> Map<String, Trace.Attribute>
     resource = config.resource.put(
       "service.name",
       Trace.Attribute.from(config.service_name),
@@ -167,7 +167,7 @@ end
 # Settings the exporter process needs after `Exporter.start` has
 # resolved the exporter closure and the resource.
 priv struct Server.Config
-  export: fn (String) -> Result<(), Export.Error>
+  export: (String -> Result<(), Export.Error>)
   flush_ms: Int
   max_batch: Int
   resource: Map<String, Trace.Attribute>
@@ -179,13 +179,13 @@ end
 # again. Runtime drops are reported once per drain that sees new ones.
 priv struct Server: Process<Server.Config, Msg, Reply>
   dropped_seen: Int
-  export: fn (String) -> Result<(), Export.Error>
+  export: (String -> Result<(), Export.Error>)
   flush_ms: Int
   max_batch: Int
   resource: Map<String, Trace.Attribute>
   warned?: Bool
 
-  fn start(config: Server.Config) -> Self ! StopReason
+  def start(config: Server.Config) -> Self ! StopReason
     me: Ref<Msg, Reply> = Ref.self_ref()
     me.send_after(Msg.Tick, config.flush_ms)
 
@@ -199,7 +199,7 @@ priv struct Server: Process<Server.Config, Msg, Reply>
     }
   end
 
-  fn handle(self, msg: Msg, from: Option<ReplyTo<Reply>>) -> Step<Self>
+  def handle(self, msg: Msg, from: Option<ReplyTo<Reply>>) -> Step<Self>
     match msg
       Msg.Flush ->
         server = self.drain()
@@ -216,7 +216,7 @@ priv struct Server: Process<Server.Config, Msg, Reply>
 
   # Pops up to `max_batch` records, exports them, and repeats while a
   # batch came back full.
-  priv fn drain(self) -> Self
+  priv def drain(self) -> Self
     dropped = Trace.Export.dropped()
 
     if dropped > self.dropped_seen
@@ -245,7 +245,7 @@ priv struct Server: Process<Server.Config, Msg, Reply>
 
   # Encodes and sends one batch. The batch is gone either way, so a
   # collector outage costs spans, not memory.
-  priv fn export_batch(self, batch: List<Trace.SpanRecord>) -> Self
+  priv def export_batch(self, batch: List<Trace.SpanRecord>) -> Self
     payload = OTLP.traces(self.resource, batch)
 
     match self.export(payload)
@@ -264,7 +264,7 @@ priv struct Server: Process<Server.Config, Msg, Reply>
   end
 
   # Pops at most `limit` finished spans off the runtime queue.
-  priv fn take_batch(limit: Int) -> List<Trace.SpanRecord>
+  priv def take_batch(limit: Int) -> List<Trace.SpanRecord>
     batch: List<Trace.SpanRecord> = List.new()
 
     while batch.length() < limit

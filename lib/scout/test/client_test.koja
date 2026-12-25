@@ -87,7 +87,7 @@ test "a request from another process uses the same connection"
   client = try require(Client.start())
   first = client.get("http://127.0.0.1:23305/a")
 
-  other = Task.async(fn () -> Result<Response, Error>
+  other = Task.async(fn () ->
     client.get("http://127.0.0.1:23305/b")
   end)
 
@@ -203,7 +203,7 @@ test "a request fails with PoolTimeout when every connection stays busy"
   }
   client = try require(Client.start(config))
 
-  busy = Task.async(fn () -> Result<Response, Error>
+  busy = Task.async(fn () ->
     client.get("http://127.0.0.1:23312/slow")
   end)
 
@@ -348,7 +348,7 @@ test "Error.message describes each cause"
   assert Error.Timeout.message() == "request timed out"
 end
 
-priv fn expect_error(result: Result<Response, Error>, expected: Error)
+priv def expect_error(result: Result<Response, Error>, expected: Error)
   ! Test.Failure
 
   match result
@@ -357,7 +357,7 @@ priv fn expect_error(result: Result<Response, Error>, expected: Error)
   end
 end
 
-priv fn expect_invalid_config(config: Config, expected: String) ! Test.Failure
+priv def expect_invalid_config(config: Config, expected: String) ! Test.Failure
   match Client.start(config)
     Result.Err(Error.InvalidConfig(detail)) ->
       assert detail.contains?(expected), detail
@@ -371,7 +371,7 @@ priv fn expect_invalid_config(config: Config, expected: String) ! Test.Failure
   end
 end
 
-priv fn expect_invalid_url(result: Result<Response, Error>, expected: String)
+priv def expect_invalid_url(result: Result<Response, Error>, expected: String)
   ! Test.Failure
 
   match result

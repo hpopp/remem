@@ -11,7 +11,7 @@ struct Database.Row
   emits a readable value, so a parse failure is a bug and surfaces as
   `Error.Database` rather than as a blank field.
   """
-  fn time(text: String) -> DateTime ! Error
+  def time(text: String) -> DateTime ! Error
     parsed = DateTime.parse(text)
       rescue _ -> fail Error.Database("unreadable timestamp: #{text}")
 
@@ -21,14 +21,14 @@ struct Database.Row
   @doc """
   Read a text column, or an empty string for a null or missing one.
   """
-  fn text_at(row: List<Value>, index: Int) -> String
+  def text_at(row: List<Value>, index: Int) -> String
     row.get(index).map(v -> v.string_or("")).or("")
   end
 
   @doc """
   Read an integer column, or zero for a null or missing one.
   """
-  fn int_at(row: List<Value>, index: Int) -> Int
+  def int_at(row: List<Value>, index: Int) -> Int
     row.get(index).map(v -> v.int_or(0)).or(0)
   end
 end

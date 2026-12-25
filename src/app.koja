@@ -40,7 +40,7 @@ struct App: Process<List<String>, TCPEvent, String>
   Start the service with settings from the environment. A database
   setup failure stops the process with `StopReason.Shutdown`.
   """
-  fn start(config: List<String>) -> Self ! StopReason
+  def start(config: List<String>) -> Self ! StopReason
     settings = Config.load()
     Log.configure(Logging.config(settings))
     repo = Repo{pool: try Database.start(settings.database)}
@@ -85,7 +85,7 @@ struct App: Process<List<String>, TCPEvent, String>
   Spawn a `Ranger.Worker` for each connected socket. If the listener
   fails, stop the process.
   """
-  fn handle(self, msg: TCPEvent, from: Option<ReplyTo<String>>) -> Step<Self>
+  def handle(self, msg: TCPEvent, from: Option<ReplyTo<String>>) -> Step<Self>
     match msg
       TCPEvent.Connected(client) ->
         _ = spawn Worker.start(Worker{client: client, config: self.server})
@@ -100,7 +100,7 @@ struct App: Process<List<String>, TCPEvent, String>
   @doc """
   Stop the process on SIGINT or SIGTERM. Ignore the reload signal.
   """
-  fn handle_signal(self, signal: Lifecycle) -> Step<Self>
+  def handle_signal(self, signal: Lifecycle) -> Step<Self>
     match signal
       Lifecycle.Interrupt ->
         IO.puts("")
@@ -118,7 +118,7 @@ struct App: Process<List<String>, TCPEvent, String>
 
   # One export request through `client`. A closure cannot spell an
   # error channel, so the closure in `trace_exporter` calls this.
-  priv fn export(client: Client, url: String, payload: String) ! ExportError
+  priv def export(client: Client, url: String, payload: String) ! ExportError
     headers = Headers.new().set("Content-Type", "application/json")
 
     response = client.post(url, payload, headers)
@@ -130,7 +130,7 @@ struct App: Process<List<String>, TCPEvent, String>
   end
 
   # The HTTP client that the embedder and the trace exporter share.
-  priv fn start_client -> Client ! StopReason
+  priv def start_client -> Client ! StopReason
     match Client.start()
       Result.Ok(client) ->
         client
@@ -143,19 +143,17 @@ struct App: Process<List<String>, TCPEvent, String>
 
   # An exporter that POSTs each batch of spans to the collector at
   # `endpoint` through `client`.
-  priv fn trace_exporter(client: Client, endpoint: String)
-    -> fn (String) -> Result<(), ExportError>
+  priv def trace_exporter(client: Client, endpoint: String)
+    -> (String -> Result<(), ExportError>)
 
     url = Export.traces_url(endpoint)
 
-    fn (payload: String) -> Result<(), ExportError>
-      export(client, url, payload)
-    end
+    fn (payload: String) -> export(client, url, payload) end
   end
 
   # The startup banner, four lines that say what this process is
   # serving and where it is sending traces.
-  priv fn log_startup(settings: Config)
+  priv def log_startup(settings: Config)
     auth = settings.api_key.some?() ? "required" : "off"
     tracing = settings.tracing.endpoint.or("off")
     Log.info(

@@ -14,7 +14,7 @@ struct Observation: JSON.Encoding
   @doc """
   Encode the observation as JSON.
   """
-  fn to_json(self) -> JSON.Value
+  def to_json(self) -> JSON.Value
     [
       "content": self.content,
       "created_at": self.created_at.to_string(),
@@ -39,7 +39,7 @@ struct Entity: JSON.Encoding
   @doc """
   Encode the entity as JSON.
   """
-  fn to_json(self) -> JSON.Value
+  def to_json(self) -> JSON.Value
     [
       "name": self.name,
       "type": self.kind,
@@ -64,7 +64,7 @@ struct EntitySummary: JSON.Encoding
   @doc """
   Encode the entity summary as JSON.
   """
-  fn to_json(self) -> JSON.Value
+  def to_json(self) -> JSON.Value
     [
       "name": self.name,
       "type": self.kind,
@@ -97,7 +97,7 @@ struct ObservationHit: JSON.Encoding
   @doc """
   Encode the observation hit as JSON.
   """
-  fn to_json(self) -> JSON.Value
+  def to_json(self) -> JSON.Value
     ["content": self.content, "score": self.score.to_json()]
   end
 end
@@ -116,7 +116,7 @@ struct SearchResult: JSON.Encoding
   @doc """
   Encode the search result as JSON.
   """
-  fn to_json(self) -> JSON.Value
+  def to_json(self) -> JSON.Value
     [
       "name": self.name,
       "type": self.kind,
@@ -173,7 +173,7 @@ struct EntityStore
   `confirm` is set, a name close to an existing one fails with
   `Duplicate` naming the matches.
   """
-  fn create(
+  def create(
     repo: Repo,
     name: String,
     kind: String,
@@ -206,7 +206,7 @@ struct EntityStore
   @doc """
   Find one entity by name.
   """
-  fn find(repo: Repo, name: String) -> Option<Entity> ! Error
+  def find(repo: Repo, name: String) -> Option<Entity> ! Error
     result = try repo.query(
       "#{select_sql()} WHERE e.name = $1 GROUP BY e.id",
       [Value.string(name)],
@@ -222,7 +222,7 @@ struct EntityStore
   Return one page of entity summaries, most observations first.
   `limit` and `offset` are validated by the caller.
   """
-  fn summaries(repo: Repo, limit: Int, offset: Int)
+  def summaries(repo: Repo, limit: Int, offset: Int)
     -> List<EntitySummary> ! Error
 
     result = try repo.query("""
@@ -241,7 +241,7 @@ struct EntityStore
   @doc """
   Return every entity, oldest first, for `GET /graph`.
   """
-  fn all(repo: Repo) -> List<Entity> ! Error
+  def all(repo: Repo) -> List<Entity> ! Error
     result = try repo.query("#{select_sql()} GROUP BY e.id ORDER BY e.id")
     try entities_from(result)
   end
@@ -250,7 +250,7 @@ struct EntityStore
   Delete an entity by name. Return `true` when a row was removed.
   Observations, events, and relations cascade in the database.
   """
-  fn remove(repo: Repo, name: String) -> Bool ! Error
+  def remove(repo: Repo, name: String) -> Bool ! Error
     changed = try repo.execute(
       "DELETE FROM entities WHERE name = $1",
       [Value.string(name)],
@@ -266,7 +266,7 @@ struct EntityStore
   backfill recomputes them. Return the entity, or `None` for an
   unknown name. A taken name fails with `Duplicate`.
   """
-  fn rename(repo: Repo, name: String, new_name: String)
+  def rename(repo: Repo, name: String, new_name: String)
     -> Option<Entity> ! Error
 
     result = repo.query(
@@ -296,7 +296,7 @@ struct EntityStore
   `Validation` when the names match and `NotFound` when either is
   unknown. Return the target entity.
   """
-  fn merge(repo: Repo, source: String, into: String) -> Entity ! Error
+  def merge(repo: Repo, source: String, into: String) -> Entity ! Error
     if source == into
       fail Error.Validation("cannot merge an entity into itself")
     end
@@ -318,7 +318,7 @@ struct EntityStore
   entity's `updated_at`. Return the updated entity with the inserted
   `(id, content)` rows, or `None` for an unknown name.
   """
-  fn add_observations(repo: Repo, name: String, observations: List<String>)
+  def add_observations(repo: Repo, name: String, observations: List<String>)
     -> Option<(Entity, List<(Int, String)>)> ! Error
 
     entity_id =
@@ -337,7 +337,7 @@ struct EntityStore
   touch the entity's `updated_at`. Return the updated entity, or
   `None` for an unknown name.
   """
-  fn remove_observations(repo: Repo, name: String, observations: List<String>)
+  def remove_observations(repo: Repo, name: String, observations: List<String>)
     -> Option<Entity> ! Error
 
     entity_id =
@@ -360,7 +360,7 @@ struct EntityStore
   statement. `ids` and `vectors` pair up by position. Rows deleted
   mid-flight are skipped. Return the number of updated rows.
   """
-  fn set_observation_embeddings(
+  def set_observation_embeddings(
     repo: Repo,
     ids: List<Int>,
     vectors: List<String>,
@@ -387,7 +387,7 @@ struct EntityStore
   Return up to `limit` observations with no embedding yet, oldest
   first, with their entity's name and type. The backfill drains this.
   """
-  fn unembedded(repo: Repo, limit: Int) -> List<PendingObservation> ! Error
+  def unembedded(repo: Repo, limit: Int) -> List<PendingObservation> ! Error
     result = try repo.query("""
       SELECT o.id, e.name, e.type, o.content
       FROM observations o
@@ -405,7 +405,7 @@ struct EntityStore
   is trigram-similar or equal ignoring case. The near-duplicate guard
   uses the result.
   """
-  fn similar_names(repo: Repo, name: String) -> List<String> ! Error
+  def similar_names(repo: Repo, name: String) -> List<String> ! Error
     result = try repo.query("""
       SELECT name FROM entities
       WHERE name % $1 OR lower(name) = lower($1)
@@ -425,7 +425,7 @@ struct EntityStore
   observations. Without an embedding (embedder down), trigram ranking
   runs alone. `limit` counts entities.
   """
-  fn search(repo: Repo, query: String, embedding: Option<String>, limit: Int)
+  def search(repo: Repo, query: String, embedding: Option<String>, limit: Int)
     -> List<SearchResult> ! Error
 
     result =
@@ -443,7 +443,7 @@ struct EntityStore
   end
 
   # Result columns: name, type, matching observations JSON, score.
-  priv fn hybrid_sql -> String
+  priv def hybrid_sql -> String
     """
     WITH semantic AS (
       SELECT o.entity_id, o.content,
@@ -491,7 +491,7 @@ struct EntityStore
     """
   end
 
-  priv fn fuzzy_sql -> String
+  priv def fuzzy_sql -> String
     """
     WITH ranked AS (
       SELECT id, similarity(name, $1)::float8 AS score
@@ -509,7 +509,7 @@ struct EntityStore
   # Runs the merge statements in one transaction. A transaction needs
   # one connection from BEGIN to COMMIT, so this function holds a
   # `Connection` where the others use a `Repo`.
-  priv fn merge_transaction(conn: Connection, source_id: Int, target_id: Int)
+  priv def merge_transaction(conn: Connection, source_id: Int, target_id: Int)
     -> (Connection, Result<(), Error>)
 
     (conn, began) = exec(conn, "BEGIN", List.new())
@@ -535,7 +535,7 @@ struct EntityStore
 
   # The statements inside a merge transaction. Any failure returns
   # early so `merge_transaction` can roll back.
-  priv fn run_merge(conn: Connection, source_id: Int, target_id: Int)
+  priv def run_merge(conn: Connection, source_id: Int, target_id: Int)
     -> (Connection, Result<(), Error>)
 
     both = [Value.int(source_id), Value.int(target_id)]
@@ -590,7 +590,7 @@ struct EntityStore
 
   # Inserts observation rows, skipping ones the entity already holds,
   # and returns the rows that landed.
-  priv fn insert_observations(
+  priv def insert_observations(
     repo: Repo,
     entity_id: Int,
     observations: List<String>,
@@ -611,7 +611,7 @@ struct EntityStore
 
   # The near-duplicate guard for `create`. Fails with `Duplicate` when
   # an existing name is close to `name`.
-  priv fn guard_similar(repo: Repo, name: String) ! Error
+  priv def guard_similar(repo: Repo, name: String) ! Error
     names = try similar_names(repo, name)
 
     if not names.empty?()
@@ -622,7 +622,7 @@ struct EntityStore
 
   # Clears every observation embedding an entity holds, so the
   # backfill recomputes them under a new name.
-  priv fn clear_embeddings(repo: Repo, entity_id: Int) ! Error
+  priv def clear_embeddings(repo: Repo, entity_id: Int) ! Error
     _ = try repo.execute(
       "UPDATE observations SET embedding = NULL WHERE entity_id = $1",
       [Value.int(entity_id)],
@@ -634,7 +634,7 @@ struct EntityStore
   unknown name. Mutations here and in `EventStore` also use this
   function as the existence check.
   """
-  fn touch(repo: Repo, name: String) -> Option<Int> ! Error
+  def touch(repo: Repo, name: String) -> Option<Int> ! Error
     result = try repo.query(
       "UPDATE entities SET updated_at = now() WHERE name = $1 RETURNING id",
       [Value.string(name)],
@@ -647,7 +647,7 @@ struct EntityStore
   Unwrap a store outcome where `None` means the named entity is
   unknown. Fail with `NotFound` in that case.
   """
-  fn required<T>(outcome: Result<Option<T>, Error>, name: String) -> T ! Error
+  def required<T>(outcome: Result<Option<T>, Error>, name: String) -> T ! Error
     match try outcome
       Option.Some(value) -> value
       Option.None -> fail Error.NotFound("no entity named #{name}")
@@ -655,7 +655,7 @@ struct EntityStore
   end
 
   # Resolves a name to its id, or `NotFound` for an unknown name.
-  priv fn require_id(repo: Repo, name: String) -> Int ! Error
+  priv def require_id(repo: Repo, name: String) -> Int ! Error
     result = try repo.query(
       "SELECT id FROM entities WHERE name = $1",
       [Value.string(name)],
@@ -669,7 +669,7 @@ struct EntityStore
 
   # Re-reads an entity that is known to exist, converting the
   # impossible miss into a database error.
-  priv fn require_entity(repo: Repo, name: String) -> Entity ! Error
+  priv def require_entity(repo: Repo, name: String) -> Entity ! Error
     match try find(repo, name)
       Option.Some(entity) -> entity
       Option.None -> fail Error.Database("entity #{name} vanished mid-write")
@@ -677,14 +677,14 @@ struct EntityStore
   end
 
   # Runs one statement of the merge transaction.
-  priv fn exec(conn: Connection, sql: String, params: List<Value>)
+  priv def exec(conn: Connection, sql: String, params: List<Value>)
     -> (Connection, Result<(), Error>)
 
     (conn, outcome) = conn.execute(sql, params)
     (conn, Database.Query.done(outcome))
   end
 
-  priv fn pending_from(result: QueryResult) -> List<PendingObservation>
+  priv def pending_from(result: QueryResult) -> List<PendingObservation>
     result.rows.map(row -> PendingObservation{
       content: Database.Row.text_at(row, 3),
       id: Database.Row.int_at(row, 0),
@@ -693,7 +693,7 @@ struct EntityStore
     })
   end
 
-  priv fn results_from(result: QueryResult) -> List<SearchResult>
+  priv def results_from(result: QueryResult) -> List<SearchResult>
     result.rows.map(row -> SearchResult{
       kind: Database.Row.text_at(row, 1),
       name: Database.Row.text_at(row, 0),
@@ -704,7 +704,7 @@ struct EntityStore
 
   # Row mapping can fail on an unreadable timestamp, so these loop
   # with `try` instead of mapping.
-  priv fn entities_from(result: QueryResult) -> List<Entity> ! Error
+  priv def entities_from(result: QueryResult) -> List<Entity> ! Error
     entities: List<Entity> = List.new()
 
     for row in result.rows
@@ -714,7 +714,7 @@ struct EntityStore
     entities
   end
 
-  priv fn summaries_from(result: QueryResult) -> List<EntitySummary> ! Error
+  priv def summaries_from(result: QueryResult) -> List<EntitySummary> ! Error
     summaries: List<EntitySummary> = List.new()
 
     for row in result.rows
@@ -724,7 +724,7 @@ struct EntityStore
     summaries
   end
 
-  priv fn row_to_entity(row: List<Value>) -> Entity ! Error
+  priv def row_to_entity(row: List<Value>) -> Entity ! Error
     Entity{
       created_at: try Database.Row.time(Database.Row.text_at(row, 4)),
       id: Database.Row.int_at(row, 0),
@@ -737,7 +737,7 @@ struct EntityStore
     }
   end
 
-  priv fn row_to_summary(row: List<Value>) -> EntitySummary ! Error
+  priv def row_to_summary(row: List<Value>) -> EntitySummary ! Error
     EntitySummary{
       created_at: try Database.Row.time(Database.Row.text_at(row, 3)),
       kind: Database.Row.text_at(row, 1),
@@ -750,7 +750,7 @@ struct EntityStore
   # Column order every entity read shares:
   # id, name, type, observations JSON, created_at, updated_at.
   # Callers append WHERE/JOIN clauses and must GROUP BY e.id.
-  priv fn select_sql -> String
+  priv def select_sql -> String
     """
     SELECT e.id, e.name, e.type,
       COALESCE(

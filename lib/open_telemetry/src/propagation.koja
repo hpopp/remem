@@ -38,7 +38,7 @@ struct Propagation
   value. Outside a trace the ids are all zero, which no receiver
   accepts, so call it inside a span.
   """
-  fn header(context: Process.Context) -> String
+  def header(context: Process.Context) -> String
     flags = context.sampled?() ? "01" : "00"
     "00-#{Base.encode16(context.trace_id())}-#{Base.encode16(context.span_id())}-#{flags}"
   end
@@ -49,7 +49,7 @@ struct Propagation
   id or span id is invalid, as is version `ff`. Versions above `00`
   parse when their first four fields follow the `00` layout.
   """
-  fn parse(header: String) -> Trace.Parent ! Propagation.Error
+  def parse(header: String) -> Trace.Parent ! Propagation.Error
     parts = header.trim().split("-")
 
     if parts.length() < 4
@@ -88,7 +88,7 @@ struct Propagation
 
   # Maps a stdlib id error onto this package's. `identifier` already
   # checked the lengths, so the stdlib never refuses them.
-  priv fn from_trace(error: Trace.Error) -> Propagation.Error
+  priv def from_trace(error: Trace.Error) -> Propagation.Error
     match error
       Trace.Error.InvalidSpanId -> Propagation.Error.InvalidSpanId
       Trace.Error.InvalidTraceId -> Propagation.Error.InvalidTraceId
@@ -97,7 +97,7 @@ struct Propagation
 
   # Decodes a hex identifier of `length` characters to bytes. Rejects
   # an all-zero value.
-  priv fn identifier(text: String, length: Int, error: Propagation.Error)
+  priv def identifier(text: String, length: Int, error: Propagation.Error)
     -> Binary ! Propagation.Error
 
     if text.length() != length
@@ -113,7 +113,7 @@ struct Propagation
     bytes
   end
 
-  priv fn zero?(bytes: Binary) -> Bool
+  priv def zero?(bytes: Binary) -> Bool
     i = 0
 
     while i < bytes.byte_size()
@@ -128,7 +128,7 @@ struct Propagation
   end
 
   # Reads the two hex digit flags field as an integer.
-  priv fn flags(text: String) -> Int ! Propagation.Error
+  priv def flags(text: String) -> Int ! Propagation.Error
     if text.length() != 2
       fail Propagation.Error.InvalidFlags
     end
@@ -137,7 +137,7 @@ struct Propagation
     bytes.at(0).or(0)
   end
 
-  priv fn hex?(text: String) -> Bool
+  priv def hex?(text: String) -> Bool
     Base.decode16(text).ok?()
   end
 end

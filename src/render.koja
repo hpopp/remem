@@ -12,7 +12,7 @@ struct Render
   Build an error `HTTP.Response` directly, for failures the worker
   hits before a `Conn` exists (unparseable or oversized requests).
   """
-  fn raw(status: Status, message: String) -> Response
+  def raw(status: Status, message: String) -> Response
     text = JSON.encode(error_body(status, message), pretty())
     response = Response.new(status, text)
     response.headers = response.headers.set("Content-Type", "application/json")
@@ -22,14 +22,14 @@ struct Render
   @doc """
   Render the service error shape: `{error, message, status}`.
   """
-  fn failure(c: Conn, status: Status, message: String) -> Conn
+  def failure(c: Conn, status: Status, message: String) -> Conn
     Render.json(c, status, error_body(status, message))
   end
 
   @doc """
   Map a package `Error` onto the HTTP status it renders with.
   """
-  fn from_error(c: Conn, e: Error) -> Conn
+  def from_error(c: Conn, e: Error) -> Conn
     status =
       match e
         Error.Database(_) -> Status.internal_server_error()
@@ -46,7 +46,7 @@ struct Render
   @doc """
   Render `body` as pretty-printed JSON with `status`.
   """
-  fn json<T: JSON.Encoding>(c: Conn, status: Status, body: T) -> Conn
+  def json<T: JSON.Encoding>(c: Conn, status: Status, body: T) -> Conn
     text = JSON.encode(body, pretty())
     c.resp(status, text).put_resp_header("Content-Type", "application/json")
   end
@@ -54,7 +54,7 @@ struct Render
   @doc """
   Render an empty 204 response.
   """
-  fn no_content(c: Conn) -> Conn
+  def no_content(c: Conn) -> Conn
     c.resp(Status.no_content(), "")
   end
 
@@ -62,7 +62,7 @@ struct Render
   Adopt a prebuilt `HTTP.Response` (the MCP endpoint builds its own)
   into the conn.
   """
-  fn http(c: Conn, response: Response) -> Conn
+  def http(c: Conn, response: Response) -> Conn
     c = c.resp(response.status, response.body)
 
     c.resp_body.byte_size() == 0
@@ -71,7 +71,7 @@ struct Render
   end
 end
 
-priv fn error_body(status: Status, message: String) -> JSONValue
+priv def error_body(status: Status, message: String) -> JSONValue
   [
     "error": status.reason(),
     "message": message,
@@ -79,6 +79,6 @@ priv fn error_body(status: Status, message: String) -> JSONValue
   ]
 end
 
-priv fn pretty -> JSON.EncodeOptions
+priv def pretty -> JSON.EncodeOptions
   JSON.EncodeOptions{pretty?: true}
 end

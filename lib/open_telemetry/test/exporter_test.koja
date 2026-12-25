@@ -23,13 +23,13 @@ struct Sink: Process<Int, SinkMsg, SinkReply>
   payloads: List<String>
   waiting: List<(Int, ReplyTo<SinkReply>)>
 
-  fn start(_config: Int) -> Self ! StopReason
+  def start(_config: Int) -> Self ! StopReason
     payloads: List<String> = List.new()
     waiting: List<(Int, ReplyTo<SinkReply>)> = List.new()
     Sink{payloads: payloads, waiting: waiting}
   end
 
-  fn handle(self, msg: SinkMsg, from: Option<ReplyTo<SinkReply>>) -> Step<Self>
+  def handle(self, msg: SinkMsg, from: Option<ReplyTo<SinkReply>>) -> Step<Self>
     match msg
       SinkMsg.Store(payload) ->
         self.payloads = self.payloads.append(payload)
@@ -46,7 +46,7 @@ struct Sink: Process<Int, SinkMsg, SinkReply>
     end
   end
 
-  priv fn answer(self) -> Self
+  priv def answer(self) -> Self
     still_waiting: List<(Int, ReplyTo<SinkReply>)> = List.new()
 
     for (count, caller) in self.waiting
@@ -65,16 +65,16 @@ end
 struct ExporterTest
   # Every test starts from an empty runtime queue, so a span another
   # test left behind does not land in this test's payload.
-  priv fn reset
+  priv def reset
     while Trace.Export.pop() != Option.None
     end
   end
 
-  priv fn sink -> Ref<SinkMsg, SinkReply>
+  priv def sink -> Ref<SinkMsg, SinkReply>
     spawn Sink.start(0)
   end
 
-  priv fn payloads(collector: Ref<SinkMsg, SinkReply>, count: Int)
+  priv def payloads(collector: Ref<SinkMsg, SinkReply>, count: Int)
     -> List<String> ! Test.Failure
 
     match collector.call(SinkMsg.WaitFor(count), 2000)
@@ -83,14 +83,14 @@ struct ExporterTest
     end
   end
 
-  priv fn exporter(
+  priv def exporter(
     collector: Ref<SinkMsg, SinkReply>,
     max_batch: Int,
     flush_ms: Int,
   ) -> Exporter
 
-    capturing =
-      fn (payload: String) -> Result<(), Export.Error>
+    capturing: (String -> Result<(), Export.Error>) =
+      fn (payload: String) ->
         collector.cast(SinkMsg.Store(payload))
         Result.Ok(())
       end
@@ -131,7 +131,7 @@ struct ExporterTest
       Trace.root(
         "GET /entities",
         RootOptions{kind: SpanKind.Server},
-        fn (span: Trace.Span) -> Bool
+        fn (span: Trace.Span) ->
           span.attribute("http.route", "/entities")
           span.attribute("status", 200)
           Process.context().sampled?()
@@ -178,7 +178,7 @@ struct ExporterTest
       Trace.root(
         "GET /entities",
         RootOptions{kind: SpanKind.Server},
-        fn (span: Trace.Span) -> (Process.Context, Process.Context)
+        fn (span: Trace.Span) ->
           inner = Trace.span("db.query", inner_span -> Process.context())
           (Process.context(), inner)
         end,
@@ -288,8 +288,8 @@ struct ExporterTest
   test "a failing exporter drops the batch and keeps running"
     reset()
 
-    failing =
-      fn (_payload: String) -> Result<(), Export.Error>
+    failing: (String -> Result<(), Export.Error>) =
+      fn (_payload: String) ->
         Result.Err(Export.Error.Rejected(503))
       end
 
@@ -320,7 +320,7 @@ struct ExporterTest
     Trace.root(
       "POST /embed",
       RootOptions{kind: SpanKind.Client},
-      fn (span: Trace.Span)
+      fn (span: Trace.Span) ->
         span.status(Trace.Status.Error("connection refused"))
       end,
     )

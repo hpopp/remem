@@ -13,25 +13,25 @@ struct EventController
   @doc """
   Fetch the recent events of an entity.
   """
-  fn list(self, c: Conn) -> Conn
+  def list(self, c: Conn) -> Conn
     self.do_list(c) rescue e -> Render.from_error(c, e)
   end
 
   @doc """
   Create an event for an entity.
   """
-  fn create(self, c: Conn) -> Conn
+  def create(self, c: Conn) -> Conn
     self.do_create(c) rescue e -> Render.from_error(c, e)
   end
 
   @doc """
   Delete an event.
   """
-  fn delete(self, c: Conn) -> Conn
+  def delete(self, c: Conn) -> Conn
     self.do_delete(c) rescue e -> Render.from_error(c, e)
   end
 
-  priv fn do_list(self, c: Conn) -> Conn ! Error
+  priv def do_list(self, c: Conn) -> Conn ! Error
     name = Params.name(c)
     limit = try Params.limit(c, EventStore.RECENT_EVENTS)
 
@@ -44,7 +44,7 @@ struct EventController
     Render.json(c, Status.ok(), body)
   end
 
-  priv fn do_create(self, c: Conn) -> Conn ! Error
+  priv def do_create(self, c: Conn) -> Conn ! Error
     name = Params.name(c)
     root = try Params.body(c)
     (content, occurred_at) = try JsonUtil.parse_event(root)
@@ -58,7 +58,7 @@ struct EventController
     Render.json(c, Status.created(), event)
   end
 
-  priv fn do_delete(self, c: Conn) -> Conn ! Error
+  priv def do_delete(self, c: Conn) -> Conn ! Error
     id = try Params.id(c)
     deleted = try EventStore.remove(self.repo, id)
 

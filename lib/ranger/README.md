@@ -32,7 +32,7 @@ TCPEvent.Connected(client) ->
   _ = spawn Worker.start(Worker{client: client, config: config})
 ```
 
-`Config` takes the handler, a `fn (Request) -> Response`. Every other
+`Config` takes the handler, a `(Request -> Response)`. Every other
 field has a default, and the chainable `with_` functions adjust them:
 
 | Function                           | Default    | Purpose                                        |

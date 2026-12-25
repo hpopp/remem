@@ -11,7 +11,7 @@ struct Routes
   @doc """
   Build the route table. Controllers capture their dependencies when
   the router is built, so the routes themselves are plain
-  `fn (Conn) -> Conn` closures.
+  `(Conn -> Conn)` closures.
 
   The bearer-auth middleware covers every route except `GET /health`
   when `API_KEY` is set. It halts before any database connection

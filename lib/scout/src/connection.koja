@@ -132,13 +132,13 @@ priv def exchange(
 ) -> (Response, Bool) ! Failure
 
   socket = connection.socket
-  wait = remaining(deadline) rescue e -> fail Failure.Final(e)
+  wait = remaining(deadline) rescue e -> fail Failure.Final(e) end
 
   socket.write_all(
     request.serialize(),
     WriterOptions{timeout: Option.Some(wait)},
   )
-    rescue e -> fail write_failure(e)
+    rescue e -> fail write_failure(e) end
 
   body: Binary = <<>>
   closed = false
@@ -152,7 +152,7 @@ priv def exchange(
 
   while not complete
     (parser, event) = parser.next()
-      rescue e -> fail early_or_final(Error.Parse(e), received)
+      rescue e -> fail early_or_final(Error.Parse(e), received) end
 
     match event
       # A response after an interim response replaces it.
@@ -174,13 +174,13 @@ priv def exchange(
         complete = true
 
       Option.None ->
-        wait = remaining(deadline) rescue e -> fail Failure.Final(e)
+        wait = remaining(deadline) rescue e -> fail Failure.Final(e) end
 
         chunk = socket.read(
           READ_SIZE,
           ReaderOptions{timeout: Option.Some(wait)},
         )
-          rescue e -> fail read_failure(e, received)
+          rescue e -> fail read_failure(e, received) end
 
         if chunk.byte_size() == 0
           closed = true
@@ -234,7 +234,7 @@ priv def open(origin: Origin, config: Config, deadline: Instant)
   wait = try connect_wait(limit, deadline)
 
   plain = TCPSocket.connect(origin.host, origin.port, Option.Some(wait))
-    rescue e -> fail connect_cause(e, deadline)
+    rescue e -> fail connect_cause(e, deadline) end
 
   socket =
     match plain.set_nodelay(true)

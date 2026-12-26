@@ -189,7 +189,7 @@ struct EntityStore
       "INSERT INTO entities (name, type) VALUES ($1, $2) RETURNING id",
       [Value.string(name), Value.string(kind)],
     )
-      rescue e -> fail e.duplicate_as("entity #{name} already exists")
+      rescue e -> fail e.duplicate_as("entity #{name} already exists") end
 
     entity_id =
       match result.rows.get(0)
@@ -273,7 +273,7 @@ struct EntityStore
       "UPDATE entities SET name = $2, updated_at = now() WHERE name = $1 RETURNING id",
       [Value.string(name), Value.string(new_name)],
     )
-      rescue e -> fail e.duplicate_as("entity #{new_name} already exists")
+      rescue e -> fail e.duplicate_as("entity #{new_name} already exists") end
 
     entity_id =
       match result.rows.get(0)

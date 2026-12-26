@@ -69,7 +69,9 @@ struct JsonUtil
 
       Option.Some(text: String) ->
         parsed = DateTime.parse(text)
-          rescue _ -> fail Error.Validation("occurred_at must be RFC 3339, got '#{text}'")
+          rescue _ ->
+            fail Error.Validation("occurred_at must be RFC 3339, got '#{text}'")
+          end
         Option.Some(parsed.to_utc())
 
       Option.Some(_) ->
@@ -96,7 +98,9 @@ struct JsonUtil
   """
   def decode_observations(text: String) -> List<Observation> ! Error
     decoded = JSON.decode(text)
-      rescue e -> fail Error.Database("malformed observations column: " <> e)
+      rescue e ->
+        fail Error.Database("malformed observations column: " <> e)
+      end
 
     items =
       match decoded

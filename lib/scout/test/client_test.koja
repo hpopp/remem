@@ -87,9 +87,7 @@ test "a request from another process uses the same connection"
   client = try require(Client.start())
   first = client.get("http://127.0.0.1:23305/a")
 
-  other = Task.async(fn () ->
-    client.get("http://127.0.0.1:23305/b")
-  end)
+  other = Task.async(() -> client.get("http://127.0.0.1:23305/b"))
 
   second = try require(Task.await(other))
   _ = try finish_server(listener, server)
@@ -203,9 +201,7 @@ test "a request fails with PoolTimeout when every connection stays busy"
   }
   client = try require(Client.start(config))
 
-  busy = Task.async(fn () ->
-    client.get("http://127.0.0.1:23312/slow")
-  end)
+  busy = Task.async(() -> client.get("http://127.0.0.1:23312/slow"))
 
   # Let the other process take the one connection.
   pause(100)

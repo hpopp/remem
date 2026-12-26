@@ -49,7 +49,7 @@ priv struct Directory: Process<Config, Directory.Msg, Directory.Reply>
   # pool closes the connection of a slot that it destroys.
   priv def open_pool(self) -> Pool<Slot>
     pool_config = PoolConfig{
-      create: fn () -> Result.Ok(Slot{}) end,
+      create: fn -> Result.Ok(Slot{}) end,
       destroy: Option.Some(fn (slot: Slot) -> close_slot(slot) end),
       size: self.config.pool_size,
     }

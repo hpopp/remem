@@ -7,7 +7,7 @@ struct JsonUtilTest
     ]
 
     (name, kind, observations) = JsonUtil.parse_entity(root)
-      rescue e -> fail "expected Ok, got: #{e.message()}"
+      rescue e -> fail "expected Ok, got: #{e.message()}" end
 
     assert name == "Koja"
     assert kind == "language"
@@ -18,7 +18,7 @@ struct JsonUtilTest
     (_, _, observations) = JsonUtil.parse_entity(
       ["name": "Koja", "type": "language"],
     )
-      rescue e -> fail "expected Ok, got: #{e.message()}"
+      rescue e -> fail "expected Ok, got: #{e.message()}" end
 
     assert observations.empty?()
   end
@@ -53,7 +53,7 @@ struct JsonUtilTest
     (from, to, kind) = JsonUtil.parse_relation(
       ["from": "a", "to": "b", "type": "knows"],
     )
-      rescue e -> fail "expected Ok, got: #{e.message()}"
+      rescue e -> fail "expected Ok, got: #{e.message()}" end
 
     assert from == "a"
     assert to == "b"
@@ -66,7 +66,7 @@ struct JsonUtilTest
       "\"updated_at\": \"2026-09-01 15:30:00+00\"}]"
 
     decoded = JsonUtil.decode_observations(text)
-      rescue e -> fail "expected Ok, got: #{e.message()}"
+      rescue e -> fail "expected Ok, got: #{e.message()}" end
     assert decoded.length() == 1
 
     observation =

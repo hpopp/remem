@@ -14,21 +14,21 @@ struct EventController
   Fetch the recent events of an entity.
   """
   def list(self, c: Conn) -> Conn
-    self.do_list(c) rescue e -> Render.from_error(c, e)
+    self.do_list(c) rescue e -> Render.from_error(c, e) end
   end
 
   @doc """
   Create an event for an entity.
   """
   def create(self, c: Conn) -> Conn
-    self.do_create(c) rescue e -> Render.from_error(c, e)
+    self.do_create(c) rescue e -> Render.from_error(c, e) end
   end
 
   @doc """
   Delete an event.
   """
   def delete(self, c: Conn) -> Conn
-    self.do_delete(c) rescue e -> Render.from_error(c, e)
+    self.do_delete(c) rescue e -> Render.from_error(c, e) end
   end
 
   priv def do_list(self, c: Conn) -> Conn ! Error

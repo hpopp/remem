@@ -122,7 +122,7 @@ struct App: Process<List<String>, TCPEvent, String>
     headers = Headers.new().set("Content-Type", "application/json")
 
     response = client.post(url, payload, headers)
-      rescue e -> fail ExportError.Transport(e.message())
+      rescue e -> fail ExportError.Transport(e.message()) end
 
     if not response.status.ok?()
       fail ExportError.Rejected(response.status.code)

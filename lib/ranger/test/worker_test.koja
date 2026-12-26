@@ -279,9 +279,7 @@ priv def expect_rejection(
   journal = spawn Journal.start(())
 
   observe =
-    fn (status: Status) ->
-      journal.cast(JournalMsg.Note("#{status.code}"))
-    end
+    fn (status: Status) -> journal.cast(JournalMsg.Note("#{status.code}")) end
 
   (listener, client) = try open_connection(port, config.with_on_reject(observe))
 

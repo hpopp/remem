@@ -39,7 +39,7 @@ struct Export
     headers = Headers.new().set("Content-Type", "application/json")
 
     response = HTTP.post(url, payload, headers)
-      rescue e -> fail Export.Error.Transport(transport_message(e))
+      rescue e -> fail Export.Error.Transport(transport_message(e)) end
 
     if not response.status.ok?()
       fail Export.Error.Rejected(response.status.code)

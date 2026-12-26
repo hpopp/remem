@@ -160,7 +160,7 @@ struct Client
   ) -> Response ! Error
 
     uri = URI.parse(url)
-      rescue e -> fail Error.InvalidUrl(uri_error_message(e, url))
+      rescue e -> fail Error.InvalidUrl(uri_error_message(e, url)) end
 
     message = Request{
       body: body_bytes(body),
@@ -211,7 +211,7 @@ struct Client
         end
 
         self.attempt(pool, origin, request, deadline, true)
-          rescue failure -> fail failure_error(failure)
+          rescue failure -> fail failure_error(failure) end
     end
   end
 
@@ -256,7 +256,7 @@ struct Client
     fresh: Bool,
   ) -> Response ! Failure
 
-    lease = self.checkout(pool, deadline) rescue e -> fail Failure.Final(e)
+    lease = self.checkout(pool, deadline) rescue e -> fail Failure.Final(e) end
     reused = false
 
     connection =
@@ -320,7 +320,8 @@ struct Client
     limit = self.config.pool_timeout
     wait = left.to_nanoseconds() < limit.to_nanoseconds() ? left : limit
 
-    pool.checkout(wait_ms(wait)) rescue e -> fail checkout_error(e, deadline)
+    pool.checkout(wait_ms(wait))
+      rescue e -> fail checkout_error(e, deadline) end
   end
 
   # Asks the directory for the pool of `origin`.

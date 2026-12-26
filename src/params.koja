@@ -22,10 +22,10 @@ struct Params
   """
   def body(c: Conn) -> JSONValue ! Error
     text = c.body.to_string()
-      rescue _ -> fail Error.Validation("request body is not valid UTF-8")
+      rescue _ -> fail Error.Validation("request body is not valid UTF-8") end
 
     JSON.decode(text)
-      rescue e -> fail Error.Validation("malformed JSON body: " <> e)
+      rescue e -> fail Error.Validation("malformed JSON body: " <> e) end
   end
 
   @doc """
@@ -42,7 +42,9 @@ struct Params
     text = c.param("id").or("")
 
     text.to_int()
-      rescue _ -> fail Error.Validation("id must be an integer, got '#{text}'")
+      rescue _ ->
+        fail Error.Validation("id must be an integer, got '#{text}'")
+      end
   end
 
   @doc """
@@ -82,7 +84,9 @@ struct Params
       Option.None -> default
       Option.Some(text) ->
         text.to_int()
-          rescue _ -> fail Error.Validation("#{name} must be an integer, got '#{text}'")
+          rescue _ ->
+            fail Error.Validation("#{name} must be an integer, got '#{text}'")
+          end
     end
   end
 end

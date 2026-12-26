@@ -244,15 +244,15 @@ struct RouterTest
       _ = repo.execute("""
       INSERT INTO search_log (query, created_at)
       VALUES ('itest-prune', now() - interval '100 days')
-      """) rescue e -> fail "seed: #{e.message()}"
+      """) rescue e -> fail "seed: #{e.message()}" end
     end
 
     first = SearchLog.prune(repo, 90, 2)
-      rescue e -> fail "first prune: #{e.message()}"
+      rescue e -> fail "first prune: #{e.message()}" end
     assert first == 2
 
     second = SearchLog.prune(repo, 90, 2)
-      rescue e -> fail "second prune: #{e.message()}"
+      rescue e -> fail "second prune: #{e.message()}" end
     assert second == 1
 
     try clear_prune_rows(repo)
@@ -287,7 +287,7 @@ struct RouterTest
   end
 
   priv def body_text(response: Response) -> String ! Test.Failure
-    response.text() rescue _ -> fail "response body is not UTF-8"
+    response.text() rescue _ -> fail "response body is not UTF-8" end
   end
 
   priv def bearer -> Headers
@@ -318,7 +318,7 @@ struct RouterTest
   # `Repo` over a pool of one connection.
   priv def start_repo -> Repo ! Test.Failure
     conn = try connect()
-    migrated = Migrator.run(conn) rescue e -> fail "migrate: #{e.message()}"
+    migrated = Migrator.run(conn) rescue e -> fail "migrate: #{e.message()}" end
     _ = migrated.close()
 
     config = db_config()
@@ -332,7 +332,7 @@ struct RouterTest
         size: 1,
       },
     )
-      rescue _ -> fail "the pool did not start"
+      rescue _ -> fail "the pool did not start" end
 
     Repo{pool: pool}
   end
@@ -343,11 +343,11 @@ struct RouterTest
 
   priv def connect -> Connection ! Test.Failure
     Connection.connect(db_config())
-      rescue e -> fail "connect (is docker compose up?): #{e.message()}"
+      rescue e -> fail "connect (is docker compose up?): #{e.message()}" end
   end
 
   priv def clear_prune_rows(repo: Repo) ! Test.Failure
     _ = repo.execute("DELETE FROM search_log WHERE query = 'itest-prune'")
-      rescue e -> fail "cleanup: #{e.message()}"
+      rescue e -> fail "cleanup: #{e.message()}" end
   end
 end

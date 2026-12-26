@@ -51,7 +51,8 @@ struct MCPTest
   end
 
   test "events serialize with an id and RFC 3339 UTC timestamps"
-    at = DateTime.parse("2026-09-01T15:00:00Z") rescue _ -> fail "parse fixture"
+    at = DateTime.parse("2026-09-01T15:00:00Z")
+      rescue _ -> fail "parse fixture" end
 
     event = Event{
       content: "deployed 0.6.0",
@@ -82,7 +83,7 @@ struct MCPTest
     try cleanup(repo)
 
     # The embedder is never reached, since no observations are sent.
-    client = Client.start() rescue e -> fail "client: #{e.message()}"
+    client = Client.start() rescue e -> fail "client: #{e.message()}" end
     embedder = Embedder{client: client, url: "http://127.0.0.1:1"}
 
     response = MCP.handle(
@@ -130,14 +131,14 @@ struct MCPTest
   end
 
   priv def body_text(response: Response) -> String ! Test.Failure
-    response.text() rescue _ -> fail "response body is not UTF-8"
+    response.text() rescue _ -> fail "response body is not UTF-8" end
   end
 
   # Runs pending migrations on a dedicated connection, then starts a
   # `Repo` over a pool of one connection.
   priv def start_repo -> Repo ! Test.Failure
     conn = try connect()
-    migrated = Migrator.run(conn) rescue e -> fail "migrate: #{e.message()}"
+    migrated = Migrator.run(conn) rescue e -> fail "migrate: #{e.message()}" end
     _ = migrated.close()
 
     config = db_config()
@@ -151,7 +152,7 @@ struct MCPTest
         size: 1,
       },
     )
-      rescue _ -> fail "the pool did not start"
+      rescue _ -> fail "the pool did not start" end
 
     Repo{pool: pool}
   end
@@ -162,11 +163,11 @@ struct MCPTest
 
   priv def connect -> Connection ! Test.Failure
     Connection.connect(db_config())
-      rescue e -> fail "connect (is docker compose up?): #{e.message()}"
+      rescue e -> fail "connect (is docker compose up?): #{e.message()}" end
   end
 
   priv def cleanup(repo: Repo) ! Test.Failure
     _ = repo.execute("DELETE FROM entities WHERE name ILIKE 'itest%'")
-      rescue e -> fail "cleanup: #{e.message()}"
+      rescue e -> fail "cleanup: #{e.message()}" end
   end
 end

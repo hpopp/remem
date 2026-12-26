@@ -85,19 +85,21 @@ struct Embedder
       JSON.encode(payload),
       headers,
     )
-      rescue e -> fail Error.Embedding(e.message())
+      rescue e -> fail Error.Embedding(e.message()) end
 
     if response.status.code != 200
-      detail = response.text() rescue _ -> "(body is not valid UTF-8)"
+      detail = response.text() rescue _ -> "(body is not valid UTF-8)" end
       fail Error.Embedding("embedding server returned #{response.status.code}: " <>
         detail)
     end
 
     text = response.text()
-      rescue _ -> fail Error.Embedding("malformed response: body is not valid UTF-8")
+      rescue _ ->
+        fail Error.Embedding("malformed response: body is not valid UTF-8")
+      end
 
     decoded = JSON.decode(text)
-      rescue e -> fail Error.Embedding("malformed response: " <> e)
+      rescue e -> fail Error.Embedding("malformed response: " <> e) end
 
     vectors = try vector_literals(decoded)
 

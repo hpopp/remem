@@ -27,7 +27,7 @@ struct SearchController
   Search for entities that match the `q` query parameter.
   """
   def search(self, c: Conn) -> Conn
-    self.do_search(c) rescue e -> Render.from_error(c, e)
+    self.do_search(c) rescue e -> Render.from_error(c, e) end
   end
 
   priv def do_search(self, c: Conn) -> Conn ! Error
@@ -46,7 +46,7 @@ struct SearchController
     # The log is bookkeeping and the embedder is best-effort, so
     # neither failure fails the search.
     SearchLog.record(self.repo, q)
-      rescue e -> Log.warn("Search log write failed. #{e.message()}")
+      rescue e -> Log.warn("Search log write failed. #{e.message()}") end
 
     embedding =
       match self.embedder.embed(q)

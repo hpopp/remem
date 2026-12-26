@@ -24,7 +24,7 @@ struct MetaController
   Fetch every entity and relation.
   """
   def graph(self, c: Conn) -> Conn
-    self.do_graph(c) rescue e -> Render.from_error(c, e)
+    self.do_graph(c) rescue e -> Render.from_error(c, e) end
   end
 
   @doc """

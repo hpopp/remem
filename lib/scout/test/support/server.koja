@@ -74,7 +74,7 @@ priv def read_request(socket: TCPSocket, parser: Request.Parser)
 
   loop
     (parser, event) = parser.next()
-      rescue e -> fail "server parse: " <> e.message()
+      rescue e -> fail "server parse: " <> e.message() end
 
     match event
       Option.Some(Request.Parser.Event.Request(head)) ->
@@ -90,7 +90,7 @@ priv def read_request(socket: TCPSocket, parser: Request.Parser)
 
       Option.None ->
         chunk = socket.read(4096, ReaderOptions{timeout: patience()})
-          rescue _ -> fail "server read failed"
+          rescue _ -> fail "server read failed" end
 
         if chunk.byte_size() == 0
           fail "the client closed before its request was complete"
@@ -119,13 +119,13 @@ priv def serve(
 
   for answers in script
     plain = listener.accept(patience())
-      rescue e -> fail "accept: " <> e.message()
+      rescue e -> fail "accept: " <> e.message() end
 
     socket =
       match tls
         Option.Some(config) ->
           plain.accept_tls(config, patience())
-            rescue _ -> fail "the TLS handshake failed"
+            rescue _ -> fail "the TLS handshake failed" end
         Option.None -> plain
       end
 
@@ -159,9 +159,7 @@ priv def start_server(port: Int, script: List<List<Answer>>)
   addr = SocketAddress{ip: IPAddress.LOOPBACK, port: port}
   listener = try require(TCPListener.bind_addr(addr))
 
-  server = Task.async(fn () ->
-    serve(listener, script, Option.None)
-  end)
+  server = Task.async(() -> serve(listener, script, Option.None))
   (listener, server)
 end
 
@@ -176,8 +174,6 @@ priv def start_tls_server(
   addr = SocketAddress{ip: IPAddress.LOOPBACK, port: port}
   listener = try require(TCPListener.bind_addr(addr))
 
-  server = Task.async(fn () ->
-    serve(listener, script, Option.Some(config))
-  end)
+  server = Task.async(() -> serve(listener, script, Option.Some(config)))
   (listener, server)
 end

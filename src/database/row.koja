@@ -13,7 +13,7 @@ struct Database.Row
   """
   def time(text: String) -> DateTime ! Error
     parsed = DateTime.parse(text)
-      rescue _ -> fail Error.Database("unreadable timestamp: #{text}")
+      rescue _ -> fail Error.Database("unreadable timestamp: #{text}") end
 
     parsed.to_utc()
   end

@@ -45,7 +45,7 @@ struct Repo
   ) -> QueryResult ! Error
 
     lease = pool.checkout(checkout_ms)
-      rescue _ -> fail Error.Unavailable("no database connection available")
+      rescue _ -> fail Error.Unavailable("no database connection available") end
 
     (conn, outcome) = lease.resource.execute(sql, params)
     lease.resource = conn

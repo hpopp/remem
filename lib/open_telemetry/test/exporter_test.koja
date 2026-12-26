@@ -289,9 +289,7 @@ struct ExporterTest
     reset()
 
     failing: (String -> Result<(), Export.Error>) =
-      fn (_payload: String) ->
-        Result.Err(Export.Error.Rejected(503))
-      end
+      fn (_payload: String) -> Result.Err(Export.Error.Rejected(503)) end
 
     exporter = Exporter.start(
       Config{
@@ -320,9 +318,9 @@ struct ExporterTest
     Trace.root(
       "POST /embed",
       RootOptions{kind: SpanKind.Client},
-      fn (span: Trace.Span) ->
-        span.status(Trace.Status.Error("connection refused"))
-      end,
+      (span: Trace.Span) -> span.status(
+        Trace.Status.Error("connection refused"),
+      ),
     )
     try require(exporter.flush())
 

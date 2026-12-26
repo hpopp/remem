@@ -13,7 +13,7 @@ struct Database.Query
   def result(outcome: Result<QueryResult, Postgres.Error>)
     -> QueryResult ! Error
 
-    outcome rescue e -> fail Error.from_postgres(e)
+    outcome rescue e -> fail Error.from_postgres(e) end
   end
 
   @doc """
@@ -34,7 +34,7 @@ struct Database.Query
   priv def affected(tag: String) -> Int
     match tag.split(" ").get(1)
       Option.None -> 0
-      Option.Some(text) -> text.to_int() rescue _ -> 0
+      Option.Some(text) -> text.to_int() rescue _ -> 0 end
     end
   end
 end

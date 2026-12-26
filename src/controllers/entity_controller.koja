@@ -16,56 +16,56 @@ struct EntityController
   Fetch a list of entities.
   """
   def list(self, c: Conn) -> Conn
-    self.do_list(c) rescue e -> Render.from_error(c, e)
+    self.do_list(c) rescue e -> Render.from_error(c, e) end
   end
 
   @doc """
   Fetch one entity.
   """
   def show(self, c: Conn) -> Conn
-    self.do_show(c) rescue e -> Render.from_error(c, e)
+    self.do_show(c) rescue e -> Render.from_error(c, e) end
   end
 
   @doc """
   Create an entity.
   """
   def create(self, c: Conn) -> Conn
-    self.do_create(c) rescue e -> Render.from_error(c, e)
+    self.do_create(c) rescue e -> Render.from_error(c, e) end
   end
 
   @doc """
   Rename an entity.
   """
   def rename(self, c: Conn) -> Conn
-    self.do_rename(c) rescue e -> Render.from_error(c, e)
+    self.do_rename(c) rescue e -> Render.from_error(c, e) end
   end
 
   @doc """
   Merge two entities.
   """
   def merge(self, c: Conn) -> Conn
-    self.do_merge(c) rescue e -> Render.from_error(c, e)
+    self.do_merge(c) rescue e -> Render.from_error(c, e) end
   end
 
   @doc """
   Delete an entity.
   """
   def delete(self, c: Conn) -> Conn
-    self.do_delete(c) rescue e -> Render.from_error(c, e)
+    self.do_delete(c) rescue e -> Render.from_error(c, e) end
   end
 
   @doc """
   Add observations to an entity.
   """
   def add_observations(self, c: Conn) -> Conn
-    self.do_add_observations(c) rescue e -> Render.from_error(c, e)
+    self.do_add_observations(c) rescue e -> Render.from_error(c, e) end
   end
 
   @doc """
   Remove observations from an entity.
   """
   def remove_observations(self, c: Conn) -> Conn
-    self.do_remove_observations(c) rescue e -> Render.from_error(c, e)
+    self.do_remove_observations(c) rescue e -> Render.from_error(c, e) end
   end
 
   priv def do_list(self, c: Conn) -> Conn ! Error

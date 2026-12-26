@@ -12,14 +12,14 @@ struct RelationController
   Create a relation between two entities.
   """
   def create(self, c: Conn) -> Conn
-    self.do_create(c) rescue e -> Render.from_error(c, e)
+    self.do_create(c) rescue e -> Render.from_error(c, e) end
   end
 
   @doc """
   Delete a relation.
   """
   def delete(self, c: Conn) -> Conn
-    self.do_delete(c) rescue e -> Render.from_error(c, e)
+    self.do_delete(c) rescue e -> Render.from_error(c, e) end
   end
 
   priv def do_create(self, c: Conn) -> Conn ! Error

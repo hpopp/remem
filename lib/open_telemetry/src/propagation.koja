@@ -83,7 +83,7 @@ struct Propagation
     flags = try flags(parts.get(3).or(""))
 
     Trace.Parent.new(trace_id, span_id, flags % 2 == Propagation.FLAG_SAMPLED)
-      rescue error -> fail from_trace(error)
+      rescue error -> fail from_trace(error) end
   end
 
   # Maps a stdlib id error onto this package's. `identifier` already
@@ -104,7 +104,7 @@ struct Propagation
       fail error
     end
 
-    bytes = Base.decode16(text) rescue _ -> fail error
+    bytes = Base.decode16(text) rescue _ -> fail error end
 
     if zero?(bytes)
       fail error
@@ -133,7 +133,8 @@ struct Propagation
       fail Propagation.Error.InvalidFlags
     end
 
-    bytes = Base.decode16(text) rescue _ -> fail Propagation.Error.InvalidFlags
+    bytes = Base.decode16(text)
+      rescue _ -> fail Propagation.Error.InvalidFlags end
     bytes.at(0).or(0)
   end
 

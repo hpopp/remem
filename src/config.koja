@@ -107,14 +107,14 @@ end
 priv def env_int(key: String, fallback: Int) -> Int
   match System.get_env(key)
     Option.None -> fallback
-    Option.Some(value) -> value.to_int() rescue _ -> fallback
+    Option.Some(value) -> value.to_int() rescue _ -> fallback end
   end
 end
 
 priv def env_level(key: String, fallback: Level) -> Level
   match System.get_env(key)
     Option.None -> fallback
-    Option.Some(value) -> Level.parse(value) rescue _ -> fallback
+    Option.Some(value) -> Level.parse(value) rescue _ -> fallback end
   end
 end
 

@@ -3,5 +3,5 @@ version = 1
 [[package]]
 name = "pooler"
 requirement = "branch = feat/0.22-syntax"
-rev = "ae2f8ca39e37f65a75931fb9b1463794cee061d0"
+rev = "1598c4eeb1a7685773872ea3e53b8f8d09c2c9b6"
 source = "git+https://github.com/koja-lang/pooler"

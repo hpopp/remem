@@ -3,7 +3,7 @@ version = 1
 [[package]]
 name = "pooler"
 requirement = "branch = feat/0.22-syntax"
-rev = "1598c4eeb1a7685773872ea3e53b8f8d09c2c9b6"
+rev = "4b2bb18528934b92ff6e034f5b2e452ae27f3003"
 source = "git+https://github.com/koja-lang/pooler"
 
 [[package]]
@@ -15,5 +15,5 @@ source = "git+https://github.com/hpopp/postgres-koja"
 [[package]]
 name = "trail"
 requirement = "branch = feat/0.22-syntax"
-rev = "71025934a09524ce55802bbc16769063643dd56a"
+rev = "0c127fff09b3048f673b97294f54e82dd641d33b"
 source = "git+https://github.com/koja-lang/trail"

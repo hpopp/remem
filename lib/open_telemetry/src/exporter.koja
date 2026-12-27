@@ -248,7 +248,7 @@ priv struct Server: Process<Server.Config, Msg, Reply>
   priv def export_batch(self, batch: List<Trace.SpanRecord>) -> Self
     payload = OTLP.traces(self.resource, batch)
 
-    match self.export(payload)
+    match self.export.apply(payload)
       Result.Ok(_) ->
         self.warned? = false
         self

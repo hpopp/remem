@@ -344,7 +344,7 @@ struct ExporterTest
   test "the http exporter reports a transport failure"
     export = Export.http("http://127.0.0.1:1")
 
-    match export("{}")
+    match export.apply("{}")
       Result.Err(Export.Error.Transport(_)) -> ()
       other -> fail "expected a transport error, got #{other}"
     end

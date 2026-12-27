@@ -228,11 +228,14 @@ struct Worker: Process<Worker, (), ()>
   # Answers a request that the worker rejects, and tells `on_reject`.
   # The caller closes the connection after it.
   priv def reject(self, status: Status, message: String)
-    observe = self.config.on_reject
-    observe(status)
+    self.config.on_reject.apply(status)
 
-    build = self.config.error_response
-    _ = self.send(with_connection(build(status, message), "close"))
+    _ = self.send(
+      with_connection(
+        self.config.error_response.apply(status, message),
+        "close",
+      ),
+    )
   end
 
   # The answer for a request that the parser rejected. The text of a
@@ -259,11 +262,9 @@ struct Worker: Process<Worker, (), ()>
   # no body.
   priv def respond(self, request: Request) -> (Response, Bool)
     started = Instant.now()
-    handler = self.config.handler
-    response = handler(request)
+    response = self.config.handler.apply(request)
 
-    observe = self.config.on_request
-    observe(request, response, started.elapsed())
+    self.config.on_request.apply(request, response, started.elapsed())
 
     if request.method == Method.Head
       response = without_body(response)

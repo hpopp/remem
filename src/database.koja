@@ -119,7 +119,7 @@ struct Database
     lease = pool.checkout(Database.CHECKOUT_MS)
       rescue _ -> fail Error.Unavailable("no database connection available") end
 
-    (db, outcome) = work(lease.resource)
+    (db, outcome) = work.apply(lease.resource)
     lease.resource = db
     pool.checkin(lease)
     try outcome

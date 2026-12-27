@@ -41,7 +41,7 @@ struct Config
   The default time the worker waits for the first byte of a request,
   60 seconds.
   """
-  const DEFAULT_IDLE_TIMEOUT: Duration = Duration{
+  const DEFAULT_IDLE_TIMEOUT = Duration{
     unit: Duration.Unit.Seconds,
     value: 60,
   }
@@ -65,7 +65,7 @@ struct Config
   The default time the worker gives a request to arrive, from its
   first byte to its last, 30 seconds.
   """
-  const DEFAULT_READ_TIMEOUT: Duration = Duration{
+  const DEFAULT_READ_TIMEOUT = Duration{
     unit: Duration.Unit.Seconds,
     value: 30,
   }
@@ -74,7 +74,7 @@ struct Config
   The default time the worker gives each write of a response, 30
   seconds.
   """
-  const DEFAULT_WRITE_TIMEOUT: Duration = Duration{
+  const DEFAULT_WRITE_TIMEOUT = Duration{
     unit: Duration.Unit.Seconds,
     value: 30,
   }

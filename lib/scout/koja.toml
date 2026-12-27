@@ -5,7 +5,7 @@ namespace = "Scout"
 version = "0.1.0"
 
 [dependencies]
-pooler = { github = "koja-lang/pooler", branch = "feat/0.22-syntax" }
+pooler = { github = "koja-lang/pooler", tag = "v0.2.0" }
 
 [index]
 categories = ["web"]

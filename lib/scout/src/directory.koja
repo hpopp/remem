@@ -80,7 +80,7 @@ priv struct Directory: Process<Config, Directory.Msg, Directory.Reply>
           started
       end
 
-    _ = ReplyTo.reply(from, Directory.Reply.Routed(pool))
+    ReplyTo.reply(from, Directory.Reply.Routed(pool))
     self
   end
 
@@ -91,12 +91,10 @@ priv struct Directory: Process<Config, Directory.Msg, Directory.Reply>
     for entry in self.pools
       (_, pool) = entry
 
-      match pool.stop()
-        _ -> ()
-      end
+      pool.stop()
     end
 
-    _ = ReplyTo.reply(from, Directory.Reply.Stopped)
+    ReplyTo.reply(from, Directory.Reply.Stopped)
     Step.Done(StopReason.Normal)
   end
 end

@@ -37,7 +37,7 @@ struct Config
   The default time a connect and a TLS handshake have together, 5
   seconds.
   """
-  const DEFAULT_CONNECT_TIMEOUT: Duration = Duration{
+  const DEFAULT_CONNECT_TIMEOUT = Duration{
     unit: Duration.Unit.Seconds,
     value: 5,
   }
@@ -46,41 +46,32 @@ struct Config
   The default time a connection can stay idle and still be used, 30
   seconds.
   """
-  const DEFAULT_IDLE_TIMEOUT: Duration = Duration{
-    unit: Duration.Unit.Seconds,
-    value: 30,
-  }
+  const DEFAULT_IDLE_TIMEOUT = Duration{unit: Duration.Unit.Seconds, value: 30}
 
   @doc """
   The default largest response body the client accepts, 16 MiB.
   """
-  const DEFAULT_MAX_BODY_BYTES: Int = 16777216
+  const DEFAULT_MAX_BODY_BYTES = 16777216
 
   @doc """
   The default largest response head the client accepts, 16 KiB.
   """
-  const DEFAULT_MAX_HEADER_BYTES: Int = 16384
+  const DEFAULT_MAX_HEADER_BYTES = 16384
 
   @doc """
   The default number of connections for each origin.
   """
-  const DEFAULT_POOL_SIZE: Int = 10
+  const DEFAULT_POOL_SIZE = 10
 
   @doc """
   The default time a request waits for a free connection, 5 seconds.
   """
-  const DEFAULT_POOL_TIMEOUT: Duration = Duration{
-    unit: Duration.Unit.Seconds,
-    value: 5,
-  }
+  const DEFAULT_POOL_TIMEOUT = Duration{unit: Duration.Unit.Seconds, value: 5}
 
   @doc """
   The default time a whole request has, 30 seconds.
   """
-  const DEFAULT_TIMEOUT: Duration = Duration{
-    unit: Duration.Unit.Seconds,
-    value: 30,
-  }
+  const DEFAULT_TIMEOUT = Duration{unit: Duration.Unit.Seconds, value: 30}
 
   @doc """
   The default TLS settings, which verify the server certificate
@@ -88,7 +79,7 @@ struct Config
   `TLSConfig.client()`, written out because a field default cannot
   call a function.
   """
-  const DEFAULT_TLS: TLSConfig = TLSConfig{
+  const DEFAULT_TLS = TLSConfig{
     identity: Option.None,
     trust: Net.TrustStore.System,
     verify: true,

@@ -46,17 +46,17 @@ struct Config
   @doc """
   The default largest request body the worker accepts, 1 MiB.
   """
-  const DEFAULT_MAX_BODY_BYTES: Int = 1048576
+  const DEFAULT_MAX_BODY_BYTES = 1048576
 
   @doc """
   The default largest request head the worker accepts, 16 KiB.
   """
-  const DEFAULT_MAX_HEADER_BYTES: Int = 16384
+  const DEFAULT_MAX_HEADER_BYTES = 16384
 
   @doc """
   The default number of requests one connection can serve.
   """
-  const DEFAULT_MAX_REQUESTS_PER_CONNECTION: Int = 1000
+  const DEFAULT_MAX_REQUESTS_PER_CONNECTION = 1000
 
   @doc """
   The default time the worker gives a request to arrive, from its

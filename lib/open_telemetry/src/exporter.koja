@@ -21,7 +21,7 @@ where `endpoint` comes from.
 """
 struct Config
   endpoint: Option<String> = Option.None
-  exporter: Option<(String -> Result<(), Export.Error>)> = Option.None
+  exporter: Option<(String -> ! Export.Error)> = Option.None
   flush_ms: Int = 5000
   max_batch: Int = 512
   resource: Map<String, Trace.Attribute> = [:]
@@ -167,7 +167,7 @@ end
 # Settings the exporter process needs after `Exporter.start` has
 # resolved the exporter closure and the resource.
 priv struct Server.Config
-  export: (String -> Result<(), Export.Error>)
+  export: (String -> ! Export.Error)
   flush_ms: Int
   max_batch: Int
   resource: Map<String, Trace.Attribute>
@@ -179,7 +179,7 @@ end
 # again. Runtime drops are reported once per drain that sees new ones.
 priv struct Server: Process<Server.Config, Msg, Reply>
   dropped_seen: Int
-  export: (String -> Result<(), Export.Error>)
+  export: (String -> ! Export.Error)
   flush_ms: Int
   max_batch: Int
   resource: Map<String, Trace.Attribute>
@@ -203,8 +203,7 @@ priv struct Server: Process<Server.Config, Msg, Reply>
     match msg
       Msg.Flush ->
         server = self.drain()
-        done: Reply = Reply.Done
-        _ = ReplyTo.reply(from, done)
+        ReplyTo.reply(from, Reply.Done)
         Step.Continue(server)
 
       Msg.Tick ->
@@ -265,7 +264,7 @@ priv struct Server: Process<Server.Config, Msg, Reply>
 
   # Pops at most `limit` finished spans off the runtime queue.
   priv def take_batch(limit: Int) -> List<Trace.SpanRecord>
-    batch: List<Trace.SpanRecord> = List.new()
+    batch: List<Trace.SpanRecord> = []
 
     while batch.length() < limit
       match Trace.Export.pop()

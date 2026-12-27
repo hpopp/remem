@@ -142,30 +142,30 @@ struct EntityStore
   @doc """
   The Reciprocal Rank Fusion constant `k` for hybrid search.
   """
-  const RRF_K: Int = 60
+  const RRF_K = 60
 
   @doc """
   The number of observations the semantic side of hybrid search
   ranks. Observations are finer grained than entity names, so this
   side looks deeper than the fuzzy side.
   """
-  const SEMANTIC_CANDIDATES: Int = 60
+  const SEMANTIC_CANDIDATES = 60
 
   @doc """
   The number of entity names the fuzzy side of hybrid search ranks.
   """
-  const FUZZY_CANDIDATES: Int = 20
+  const FUZZY_CANDIDATES = 20
 
   @doc """
   The largest number of matching observations a search returns for
   each entity.
   """
-  const HITS_PER_ENTITY: Int = 5
+  const HITS_PER_ENTITY = 5
 
   @doc """
   The largest number of names the near-duplicate guard reports.
   """
-  const SIMILAR_LIMIT: Int = 5
+  const SIMILAR_LIMIT = 5
 
   @doc """
   Insert a new entity with its observations and return it with the
@@ -346,7 +346,7 @@ struct EntityStore
         Option.Some(id) -> id
       end
 
-    _ = try repo.execute("""
+    try repo.execute("""
       DELETE FROM observations
       WHERE entity_id = $1
         AND content IN (SELECT jsonb_array_elements_text($2::jsonb))
@@ -366,13 +366,12 @@ struct EntityStore
     vectors: List<String>,
   ) -> Int ! Error
 
-    pairs: List<JSONValue> = List.new()
+    pairs: List<JSONValue> = []
 
     for i in Range{start: 0, stop: ids.length() - 1}
       id = ids.get(i).or(0)
       vector = vectors.get(i).or("")
-      pair: JSONValue = ["id": id.to_json(), "embedding": vector]
-      pairs = pairs.append(pair)
+      pairs = pairs.append(["id": id.to_json(), "embedding": vector])
     end
 
     try repo.execute("""
@@ -512,7 +511,7 @@ struct EntityStore
   priv def merge_transaction(conn: Connection, source_id: Int, target_id: Int)
     -> (Connection, Result<(), Error>)
 
-    (conn, began) = exec(conn, "BEGIN", List.new())
+    (conn, began) = exec(conn, "BEGIN", [])
 
     match began
       Result.Err(e) -> return (conn, Result.Err(e))
@@ -523,14 +522,14 @@ struct EntityStore
 
     match merged
       Result.Err(e) ->
-        (conn, _) = exec(conn, "ROLLBACK", List.new())
+        (conn, _) = exec(conn, "ROLLBACK", [])
         return (conn, Result.Err(e))
 
       Result.Ok(_) ->
         ()
     end
 
-    exec(conn, "COMMIT", List.new())
+    exec(conn, "COMMIT", [])
   end
 
   # The statements inside a merge transaction. Any failure returns
@@ -623,7 +622,7 @@ struct EntityStore
   # Clears every observation embedding an entity holds, so the
   # backfill recomputes them under a new name.
   priv def clear_embeddings(repo: Repo, entity_id: Int) ! Error
-    _ = try repo.execute(
+    try repo.execute(
       "UPDATE observations SET embedding = NULL WHERE entity_id = $1",
       [Value.int(entity_id)],
     )
@@ -705,7 +704,7 @@ struct EntityStore
   # Row mapping can fail on an unreadable timestamp, so these loop
   # with `try` instead of mapping.
   priv def entities_from(result: QueryResult) -> List<Entity> ! Error
-    entities: List<Entity> = List.new()
+    entities: List<Entity> = []
 
     for row in result.rows
       entities = entities.append(try row_to_entity(row))
@@ -715,7 +714,7 @@ struct EntityStore
   end
 
   priv def summaries_from(result: QueryResult) -> List<EntitySummary> ! Error
-    summaries: List<EntitySummary> = List.new()
+    summaries: List<EntitySummary> = []
 
     for row in result.rows
       summaries = summaries.append(try row_to_summary(row))

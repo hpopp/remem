@@ -6,7 +6,7 @@ alias Log.Record
 alias Test.require
 
 # 2026-09-23T20:00:00.123456Z
-priv const LOGGED_AT: Int = 1_790_193_600_123_456
+priv const LOGGED_AT = 1_790_193_600_123_456
 
 struct CloudLoggingTest
   priv def formatter -> CloudLogging

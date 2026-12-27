@@ -15,7 +15,7 @@ struct JsonUtil
 
     observations =
       match JSON.get(root, "observations")
-        Option.None -> List.new()
+        Option.None -> []
         Option.Some(value) ->
           try string_list(value).or_err(
             Error.Validation("observations must be an array of strings"),
@@ -108,7 +108,7 @@ struct JsonUtil
         _ -> fail Error.Database("observations column is not an array")
       end
 
-    observations: List<Observation> = List.new()
+    observations: List<Observation> = []
 
     for item in items
       observations = observations.append(
@@ -128,7 +128,7 @@ struct JsonUtil
   hits. Malformed text gives an empty list.
   """
   def decode_hits(text: String) -> List<ObservationHit>
-    hits: List<ObservationHit> = List.new()
+    hits: List<ObservationHit> = []
 
     decoded =
       match JSON.decode(text)
@@ -176,7 +176,7 @@ struct JsonUtil
   Remove duplicate strings. Keep the first occurrences in order.
   """
   def distinct(items: List<String>) -> List<String>
-    seen: List<String> = List.new()
+    seen: List<String> = []
 
     for item in items
       if not seen.any?(s -> s == item)
@@ -233,7 +233,7 @@ struct JsonUtil
   priv def string_list(value: JSONValue) -> Option<List<String>>
     match value
       array: List<JSONValue> ->
-        strings: List<String> = List.new()
+        strings: List<String> = []
 
         for item in array
           match item

@@ -27,11 +27,11 @@ struct Propagation
   @doc """
   The HTTP header name that carries the context.
   """
-  const HEADER: String = "traceparent"
+  const HEADER = "traceparent"
 
-  priv const FLAG_SAMPLED: Int = 1
-  priv const SPAN_ID_LENGTH: Int = 16
-  priv const TRACE_ID_LENGTH: Int = 32
+  priv const FLAG_SAMPLED = 1
+  priv const SPAN_ID_LENGTH = 16
+  priv const TRACE_ID_LENGTH = 32
 
   @doc """
   Write the calling process's ids as a version `00` `traceparent`

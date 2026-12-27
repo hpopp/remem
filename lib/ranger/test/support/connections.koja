@@ -42,13 +42,9 @@ end
 
 # Closes the client and the listener of a test.
 priv def close_connection(listener: TCPListener, client: TCPSocket)
-  match client.close()
-    _ -> ()
-  end
+  client.close()
 
-  match listener.close()
-    _ -> ()
-  end
+  listener.close()
 end
 
 # A handler that answers with the request body, and with the request
@@ -77,7 +73,7 @@ priv def open_connection(port: Int, config: Config)
   listener = try require(TCPListener.bind_addr(addr))
   client = try require(TCPSocket.connect_addr(addr, patience()))
   accepted = try require(listener.accept(patience()))
-  _ = spawn Worker.start(Worker{client: accepted, config: config})
+  spawn Worker.start(Worker{client: accepted, config: config})
   (listener, client)
 end
 
@@ -92,7 +88,7 @@ end
 priv def read_response(client: TCPSocket, method: Method, buffered: Binary)
   -> (Response, Binary) ! Test.Failure
 
-  body: Binary = <<>>
+  body = <<>>
   parser = Response.Parser.new(method).feed(buffered)
   response: Option<Response> = Option.None
 

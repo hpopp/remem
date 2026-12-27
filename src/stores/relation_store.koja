@@ -127,7 +127,7 @@ struct RelationStore
   # Row mapping can fail on an unreadable timestamp, so this loops
   # with `try` instead of mapping.
   priv def relations_from(result: QueryResult) -> List<Relation> ! Error
-    relations: List<Relation> = List.new()
+    relations: List<Relation> = []
 
     for row in result.rows
       relations = relations.append(try row_to_relation(row))

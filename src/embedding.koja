@@ -66,8 +66,8 @@ struct Embedding
       return
     end
 
-    ids: List<Int> = List.new()
-    texts: List<String> = List.new()
+    ids: List<Int> = []
+    texts: List<String> = []
 
     for row in rows
       (id, content) = row

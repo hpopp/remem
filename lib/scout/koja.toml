@@ -1,5 +1,5 @@
 [project]
-koja = "0.21"
+koja = "0.22"
 name = "scout"
 namespace = "Scout"
 version = "0.1.0"

@@ -31,10 +31,10 @@ struct App: Process<List<String>, TCPEvent, String>
   server: RangerConfig
 
   # How often the search log sweeper ticks.
-  priv const SWEEP_INTERVAL_MS: Int = 3600000
+  priv const SWEEP_INTERVAL_MS = 3600000
   # How often the embedding backfill looks for unembedded observations
   # once the backlog is drained.
-  priv const BACKFILL_INTERVAL_MS: Int = 60000
+  priv const BACKFILL_INTERVAL_MS = 60000
 
   @doc """
   Start the service with settings from the environment. A database
@@ -60,11 +60,11 @@ struct App: Process<List<String>, TCPEvent, String>
     embedder = Embedder{client: client, url: settings.embedding_url}
     router = Routes.build(repo, embedder, settings.api_key)
 
-    _cleaner = spawn Cleaner.start(
+    spawn Cleaner.start(
       Cleaner.Config{interval_ms: App.SWEEP_INTERVAL_MS, repo: repo},
     )
 
-    _backfill = spawn Backfill.start(
+    spawn Backfill.start(
       Backfill.Config{
         embedder: embedder,
         interval_ms: App.BACKFILL_INTERVAL_MS,
@@ -72,9 +72,8 @@ struct App: Process<List<String>, TCPEvent, String>
       },
     )
 
-    me: Ref<TCPEvent, String> = Ref.self_ref()
-    _server = spawn TCPServer.start(
-      TCPServerConfig{port: settings.port, owner: me},
+    spawn TCPServer.start(
+      TCPServerConfig{port: settings.port, owner: Ref.self_ref()},
     )
 
     log_startup(settings)
@@ -88,7 +87,7 @@ struct App: Process<List<String>, TCPEvent, String>
   def handle(self, msg: TCPEvent, from: Option<ReplyTo<String>>) -> Step<Self>
     match msg
       TCPEvent.Connected(client) ->
-        _ = spawn Worker.start(Worker{client: client, config: self.server})
+        spawn Worker.start(Worker{client: client, config: self.server})
         Step.Continue(self)
 
       TCPEvent.Error(e) ->
@@ -116,19 +115,6 @@ struct App: Process<List<String>, TCPEvent, String>
     end
   end
 
-  # One export request through `client`. A closure cannot spell an
-  # error channel, so the closure in `trace_exporter` calls this.
-  priv def export(client: Client, url: String, payload: String) ! ExportError
-    headers = Headers.new().set("Content-Type", "application/json")
-
-    response = client.post(url, payload, headers)
-      rescue e -> fail ExportError.Transport(e.message()) end
-
-    if not response.status.ok?()
-      fail ExportError.Rejected(response.status.code)
-    end
-  end
-
   # The HTTP client that the embedder and the trace exporter share.
   priv def start_client -> Client ! StopReason
     match Client.start()
@@ -144,11 +130,20 @@ struct App: Process<List<String>, TCPEvent, String>
   # An exporter that POSTs each batch of spans to the collector at
   # `endpoint` through `client`.
   priv def trace_exporter(client: Client, endpoint: String)
-    -> (String -> Result<(), ExportError>)
+    -> (String -> ! ExportError)
 
     url = Export.traces_url(endpoint)
 
-    fn (payload: String) -> export(client, url, payload) end
+    fn (payload: String) ->
+      headers = Headers.new().set("Content-Type", "application/json")
+
+      response = client.post(url, payload, headers)
+        rescue e -> fail ExportError.Transport(e.message()) end
+
+      if not response.status.ok?()
+        fail ExportError.Rejected(response.status.code)
+      end
+    end
   end
 
   # The startup banner, four lines that say what this process is
@@ -156,9 +151,7 @@ struct App: Process<List<String>, TCPEvent, String>
   priv def log_startup(settings: Config)
     auth = settings.api_key.some?() ? "required" : "off"
     tracing = settings.tracing.endpoint.or("off")
-    Log.info(
-      "remem #{PACKAGE_VERSION} listening on http://127.0.0.1:#{settings.port}.",
-    )
+    Log.info("remem #{PACKAGE_VERSION} listening on port #{settings.port}.")
     Log.info("Embedding server: #{settings.embedding_url}.")
     Log.info(
       "API key auth: #{auth}, #{Database.POOL_SIZE} pooled db connections.",

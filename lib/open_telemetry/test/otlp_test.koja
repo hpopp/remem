@@ -17,7 +17,7 @@ struct OTLPTest
       Trace.RootOptions{kind: kind},
       span -> Process.context(),
     )
-    _ = Trace.Export.pop()
+    Trace.Export.pop()
 
     Trace.SpanRecord{
       attributes: attributes,
@@ -63,7 +63,7 @@ struct OTLPTest
   end
 
   test "span names its parent"
-    parent: Binary = <<0x00f067aa0ba902b7::64>>
+    parent = <<0x00f067aa0ba902b7::64>>
     record = record(
       "db.query",
       Trace.SpanKind.Internal,

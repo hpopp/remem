@@ -52,7 +52,7 @@ struct EventStore
   The number of events that an entity read carries. It is also the
   default page size for an event list.
   """
-  const RECENT_EVENTS: Int = 10
+  const RECENT_EVENTS = 10
 
   @doc """
   Record an event on the named entity and touch the entity. When
@@ -147,13 +147,12 @@ struct EventStore
   def set_embeddings(repo: Repo, ids: List<Int>, vectors: List<String>)
     -> Int ! Error
 
-    pairs: List<JSONValue> = List.new()
+    pairs: List<JSONValue> = []
 
     for i in Range{start: 0, stop: ids.length() - 1}
       id = ids.get(i).or(0)
       vector = vectors.get(i).or("")
-      pair: JSONValue = ["id": id.to_json(), "embedding": vector]
-      pairs = pairs.append(pair)
+      pairs = pairs.append(["id": id.to_json(), "embedding": vector])
     end
 
     try repo.execute("""
@@ -186,7 +185,7 @@ struct EventStore
   recomputes them under a new name.
   """
   def clear_embeddings(repo: Repo, entity_id: Int) ! Error
-    _ = try repo.execute(
+    try repo.execute(
       "UPDATE events SET embedding = NULL WHERE entity_id = $1",
       [Value.int(entity_id)],
     )
@@ -205,7 +204,7 @@ struct EventStore
   # Row mapping can fail on an unreadable timestamp, so these loop
   # with `try` instead of mapping.
   priv def events_from(result: QueryResult) -> List<Event> ! Error
-    events: List<Event> = List.new()
+    events: List<Event> = []
 
     for row in result.rows
       events = events.append(try row_to_event(row))
@@ -215,7 +214,7 @@ struct EventStore
   end
 
   priv def pending_from(result: QueryResult) -> List<PendingEvent> ! Error
-    pending: List<PendingEvent> = List.new()
+    pending: List<PendingEvent> = []
 
     for row in result.rows
       pending = pending.append(

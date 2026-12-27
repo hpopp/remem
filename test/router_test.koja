@@ -241,7 +241,7 @@ struct RouterTest
     try clear_prune_rows(repo)
 
     for i in Range{start: 0, stop: 2}
-      _ = repo.execute("""
+      repo.execute("""
       INSERT INTO search_log (query, created_at)
       VALUES ('itest-prune', now() - interval '100 days')
       """) rescue e -> fail "seed: #{e.message()}" end
@@ -256,7 +256,7 @@ struct RouterTest
     assert second == 1
 
     try clear_prune_rows(repo)
-    _ = repo.pool.stop()
+    repo.pool.stop()
   end
 
   priv def request(method: Method, path: String, body: String) -> Request
@@ -306,7 +306,7 @@ struct RouterTest
       end
 
     pool = Pool.start(PoolConfig{create: create, size: 1}).unwrap()
-    _ = pool.stop()
+    pool.stop()
     pool
   end
 
@@ -319,7 +319,7 @@ struct RouterTest
   priv def start_repo -> Repo ! Test.Failure
     conn = try connect()
     migrated = Migrator.run(conn) rescue e -> fail "migrate: #{e.message()}" end
-    _ = migrated.close()
+    migrated.close()
 
     config = db_config()
 
@@ -347,7 +347,7 @@ struct RouterTest
   end
 
   priv def clear_prune_rows(repo: Repo) ! Test.Failure
-    _ = repo.execute("DELETE FROM search_log WHERE query = 'itest-prune'")
+    repo.execute("DELETE FROM search_log WHERE query = 'itest-prune'")
       rescue e -> fail "cleanup: #{e.message()}" end
   end
 end

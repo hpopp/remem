@@ -84,7 +84,7 @@ struct EntityController
     # The entity was found a moment ago, so `None` means it vanished
     # mid-read. An empty list is the honest answer either way.
     found = try EventStore.recent(self.repo, name, EventStore.RECENT_EVENTS)
-    events = found.or(List.new())
+    events = found.or([])
 
     body: JSONValue = [
       "entity": entity.to_json(),

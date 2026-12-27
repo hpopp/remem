@@ -19,13 +19,13 @@ struct Cleaner: Process<Cleaner.Config, (), ()>
 
   # Rows older than this leave the search log. The log feeds relevance
   # and upkeep work, and a quarter's history is plenty for both.
-  priv const RETENTION_DAYS: Int = 90
+  priv const RETENTION_DAYS = 90
   # Cap on deletions per sweep, so one sweep never holds a pooled
   # connection for long.
-  priv const SWEEP_LIMIT: Int = 500
+  priv const SWEEP_LIMIT = 500
   # Pause between sweeps while draining a backlog. Long enough for
   # request traffic to interleave, short enough to drain quickly.
-  priv const DRAIN_DELAY_MS: Int = 100
+  priv const DRAIN_DELAY_MS = 100
 
   @doc """
   Schedule the first sweep at a random time within the interval.

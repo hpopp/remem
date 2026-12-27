@@ -22,7 +22,7 @@ struct Embedder
   url: String
 
   # TEI rejects batches above its default `max-client-batch-size`.
-  priv const BATCH: Int = 32
+  priv const BATCH = 32
 
   @doc """
   Request an embedding for one text. Fail with `Error.Embedding`
@@ -44,7 +44,7 @@ struct Embedder
   rest.
   """
   def embed_many(self, texts: List<String>) -> List<String> ! Error
-    vectors: List<String> = List.new()
+    vectors: List<String> = []
 
     if texts.empty?()
       return vectors
@@ -74,7 +74,7 @@ struct Embedder
   end
 
   priv def post(self, texts: List<String>) -> List<String> ! Error
-    payload: JSONValue = ["inputs": texts.to_json()]
+    payload: JSON.Object = ["inputs": texts.to_json()]
     headers =
       Headers.new()
       .set("Content-Type", "application/json")
@@ -118,7 +118,7 @@ struct Embedder
         _ -> fail Error.Embedding("expected a JSON array response")
       end
 
-    literals: List<String> = List.new()
+    literals: List<String> = []
 
     for item in outer
       numbers =
@@ -134,7 +134,7 @@ struct Embedder
   end
 
   priv def vector_literal(numbers: List<JSONValue>) -> String ! Error
-    parts: List<String> = List.new()
+    parts: List<String> = []
 
     for number in numbers
       part =

@@ -29,22 +29,22 @@ struct CloudLogging: Log.Formatter<String>
   service_version: String
 
   # The `@type` that makes Error Reporting collect a log entry.
-  priv const REPORTED_ERROR: String = "type.googleapis.com/google.devtools.clouderrorreporting.v1beta1.ReportedErrorEvent"
+  priv const REPORTED_ERROR = "type.googleapis.com/google.devtools.clouderrorreporting.v1beta1.ReportedErrorEvent"
   # The attributes that fold into the `httpRequest` field. The names
   # follow the OpenTelemetry HTTP semantic conventions, except that the
   # duration is an `Int` of microseconds rather than a float of seconds.
-  priv const HTTP_DURATION: String = "http.server.request.duration"
-  priv const HTTP_METHOD: String = "http.request.method"
-  priv const HTTP_STATUS: String = "http.response.status_code"
-  priv const URL_PATH: String = "url.path"
+  priv const HTTP_DURATION = "http.server.request.duration"
+  priv const HTTP_METHOD = "http.request.method"
+  priv const HTTP_STATUS = "http.response.status_code"
+  priv const URL_PATH = "url.path"
   # The structured fields Cloud Logging reads trace correlation from.
-  priv const TRACE_FIELD: String = "logging.googleapis.com/trace"
-  priv const SPAN_FIELD: String = "logging.googleapis.com/spanId"
-  priv const SAMPLED_FIELD: String = "logging.googleapis.com/trace_sampled"
+  priv const TRACE_FIELD = "logging.googleapis.com/trace"
+  priv const SPAN_FIELD = "logging.googleapis.com/spanId"
+  priv const SAMPLED_FIELD = "logging.googleapis.com/trace_sampled"
   # A 16 byte trace id of zeros as hex, the context of a process nobody
   # traced.
-  priv const ZERO_TRACE: String = "00000000000000000000000000000000"
-  priv const MICROSECONDS_PER_SECOND: Int = 1_000_000
+  priv const ZERO_TRACE = "00000000000000000000000000000000"
+  priv const MICROSECONDS_PER_SECOND = 1_000_000
 
   @doc """
   Render one record as a single line of JSON.
@@ -140,7 +140,7 @@ end
 priv def split_http(attributes: Map<String, LogAttribute>)
   -> (Option<Value>, Map<String, LogAttribute>)
 
-  request: List<(String, Value)> = List.new()
+  request: List<(String, Value)> = []
   rest = attributes
 
   match attributes.get(CloudLogging.HTTP_METHOD)

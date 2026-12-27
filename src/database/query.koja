@@ -27,7 +27,7 @@ struct Database.Query
   Check that a statement succeeded. The result does not matter.
   """
   def done(outcome: Result<QueryResult, Postgres.Error>) ! Error
-    _ = try result(outcome)
+    try result(outcome)
   end
 
   # Reads the row count out of an `UPDATE n` or `DELETE n` command tag.

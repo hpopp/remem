@@ -40,7 +40,7 @@ struct Slot
 end
 
 # Bytes asked for in one socket read.
-priv const READ_SIZE: Int = 8192
+priv const READ_SIZE = 8192
 
 # Says whether the response to a request with `method` has no body,
 # whatever its headers declare.
@@ -102,9 +102,7 @@ end
 # Closes a socket that its owner is done with. A failed close changes
 # nothing.
 priv def discard(socket: TCPSocket)
-  match socket.close()
-    _ -> ()
-  end
+  socket.close()
 end
 
 # Returns `Unanswered` when no byte of a response has arrived.
@@ -140,7 +138,7 @@ priv def exchange(
   )
     rescue e -> fail write_failure(e) end
 
-  body: Binary = <<>>
+  body = <<>>
   closed = false
   complete = false
   parser = Response.Parser.new(

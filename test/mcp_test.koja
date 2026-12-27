@@ -115,7 +115,7 @@ struct MCPTest
     assert text.contains?("\"isError\":false"), "confirmed create should succeed: #{text}"
 
     try cleanup(repo)
-    _ = repo.pool.stop()
+    repo.pool.stop()
   end
 
   priv def create_call(id: Int, name: String, confirm: Bool) -> JSON.Value
@@ -139,7 +139,7 @@ struct MCPTest
   priv def start_repo -> Repo ! Test.Failure
     conn = try connect()
     migrated = Migrator.run(conn) rescue e -> fail "migrate: #{e.message()}" end
-    _ = migrated.close()
+    migrated.close()
 
     config = db_config()
 
@@ -167,7 +167,7 @@ struct MCPTest
   end
 
   priv def cleanup(repo: Repo) ! Test.Failure
-    _ = repo.execute("DELETE FROM entities WHERE name ILIKE 'itest%'")
+    repo.execute("DELETE FROM entities WHERE name ILIKE 'itest%'")
       rescue e -> fail "cleanup: #{e.message()}" end
   end
 end

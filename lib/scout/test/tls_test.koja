@@ -8,8 +8,8 @@ alias Test.require
 
 # A self-signed test certificate for `localhost` and its key. `koja
 # test` runs from the package root, so the paths are stable.
-const TLS_TEST_CERT_PATH: String = "test/fixtures/localhost_cert.pem"
-const TLS_TEST_KEY_PATH: String = "test/fixtures/localhost_key.pem"
+const TLS_TEST_CERT_PATH = "test/fixtures/localhost_cert.pem"
+const TLS_TEST_KEY_PATH = "test/fixtures/localhost_key.pem"
 
 # The connection goes back to the pool after the first request, and
 # another process borrows it for the second. So the TLS session moves
@@ -50,7 +50,7 @@ test "stop closes an idle TLS connection"
   config = Config{tls: TLSConfig.client().with_ca(certificate)}
   client = try require(Client.start(config))
   result = client.get("https://localhost:23321/")
-  _ = try finish_server(listener, server)
+  try finish_server(listener, server)
 
   # The pool process closes the session that the caller opened.
   try require(client.stop())
@@ -71,11 +71,9 @@ test "a certificate that the client does not trust fails with a TLSError"
 
   # The handshake fails on the server too, so its script does not
   # finish.
-  _ = server.call((), 10000)
+  server.call((), 10000)
 
-  match listener.close()
-    _ -> ()
-  end
+  listener.close()
 
   try require(client.stop())
 

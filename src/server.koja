@@ -119,7 +119,7 @@ struct Server
     code = response.status.code
     elapsed = started.elapsed()
 
-    attributes: Map<String, LogAttribute> = [
+    attributes = [
       "http.request.method": LogAttribute.from(method),
       "url.path": LogAttribute.from(request.uri.path),
       "http.response.status_code": LogAttribute.from(code),

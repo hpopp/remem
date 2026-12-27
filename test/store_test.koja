@@ -40,13 +40,7 @@ struct StoreTest
     assert postgres_entity.kind == "database"
 
     # Duplicate names are conflicts.
-    duplicate = EntityStore.create(
-      repo,
-      "itest-koja",
-      "language",
-      List.new(),
-      true,
-    )
+    duplicate = EntityStore.create(repo, "itest-koja", "language", [], true)
 
     match duplicate
       Result.Err(Error.Duplicate(_)) -> ()
@@ -55,13 +49,7 @@ struct StoreTest
     end
 
     # Near-duplicate names are refused without confirm.
-    similar = EntityStore.create(
-      repo,
-      "Itest Koja",
-      "language",
-      List.new(),
-      false,
-    )
+    similar = EntityStore.create(repo, "Itest Koja", "language", [], false)
 
     match similar
       Result.Err(Error.Duplicate(message)) ->
@@ -214,7 +202,7 @@ struct StoreTest
     assert relations.empty?(), "relations should cascade on entity delete"
 
     try cleanup(repo)
-    _ = repo.pool.stop()
+    repo.pool.stop()
   end
 
   test "merge, rename, summaries, and the near-duplicate guard"
@@ -231,7 +219,7 @@ struct StoreTest
       rescue e -> fail "seed itest-merge-a: #{e.message()}" end
 
     try seed(repo, "itest-merge-b", ["shared fact", "beta fact"])
-    try seed(repo, "itest-merge-c", List.new())
+    try seed(repo, "itest-merge-c", [])
 
     # Relations that exercise every rewiring rule. a->c duplicates
     # b->c after the merge, a->b becomes a self-loop, c->a rewires.
@@ -256,11 +244,7 @@ struct StoreTest
         Option.Some(r) -> id_of(r)
       end
 
-    _ = EntityStore.set_observation_embeddings(
-      repo,
-      [alpha_id],
-      [axis_vector(0)],
-    )
+    EntityStore.set_observation_embeddings(repo, [alpha_id], [axis_vector(0)])
       rescue e -> fail "set_observation_embeddings: #{e.message()}" end
 
     # Similar names are found in either direction of case and
@@ -367,7 +351,7 @@ struct StoreTest
     assert c.observation_count == 0
 
     try cleanup(repo)
-    _ = repo.pool.stop()
+    repo.pool.stop()
   end
 
   test "search log records queries with timestamps"
@@ -391,10 +375,10 @@ struct StoreTest
     assert row.get(0).map(v -> v.int_or(0)).or(0) >= 1, "expected a logged query row"
     assert not row.get(1).map(v -> v.string_or("")).or("").empty?(), "logged query has no created_at"
 
-    _ = repo.execute("DELETE FROM search_log WHERE query = 'itest-query'")
+    repo.execute("DELETE FROM search_log WHERE query = 'itest-query'")
       rescue e -> fail "log cleanup: #{e.message()}" end
 
-    _ = repo.pool.stop()
+    repo.pool.stop()
   end
 
   test "events add, list, embed, move on merge, clear on rename, remove, and cascade"
@@ -402,7 +386,7 @@ struct StoreTest
     try cleanup(repo)
 
     try seed(repo, "itest-event-a", ["a fact"])
-    try seed(repo, "itest-event-b", List.new())
+    try seed(repo, "itest-event-b", [])
 
     # An unknown entity gives None, not an error.
     ghost = EventStore.add(repo, "itest-ghost", "boo", Option.None)
@@ -503,7 +487,7 @@ struct StoreTest
     assert rows.all?(r -> r.id != older.id), "events should cascade on entity delete"
 
     try cleanup(repo)
-    _ = repo.pool.stop()
+    repo.pool.stop()
   end
 
   # Creates a `tool` entity, bypassing the near-duplicate guard since
@@ -511,7 +495,7 @@ struct StoreTest
   priv def seed(repo: Repo, name: String, observations: List<String>)
     ! Test.Failure
 
-    _ = EntityStore.create(repo, name, "tool", observations, true)
+    EntityStore.create(repo, name, "tool", observations, true)
       rescue e -> fail "seed #{name}: #{e.message()}" end
   end
 
@@ -528,7 +512,7 @@ struct StoreTest
   priv def relate(repo: Repo, from: String, to: String, kind: String)
     ! Test.Failure
 
-    _ = RelationStore.create(repo, from, to, kind)
+    RelationStore.create(repo, from, to, kind)
       rescue e -> fail "relate #{from} #{kind} #{to}: #{e.message()}" end
   end
 
@@ -583,7 +567,7 @@ struct StoreTest
 
   # A 768-dim unit vector along the given axis, as a pgvector literal.
   priv def axis_vector(axis: Int) -> String
-    parts: List<String> = List.new()
+    parts: List<String> = []
 
     for i in Range{start: 0, stop: 767}
       parts = parts.append(i == axis ? "1" : "0")
@@ -597,7 +581,7 @@ struct StoreTest
   priv def start_repo -> Repo ! Test.Failure
     conn = try connect()
     migrated = Migrator.run(conn) rescue e -> fail "migrate: #{e.message()}" end
-    _ = migrated.close()
+    migrated.close()
 
     config = db_config()
 
@@ -625,7 +609,7 @@ struct StoreTest
   end
 
   priv def cleanup(repo: Repo) ! Test.Failure
-    _ = repo.execute("DELETE FROM entities WHERE name LIKE 'itest-%'")
+    repo.execute("DELETE FROM entities WHERE name LIKE 'itest-%'")
       rescue e -> fail "cleanup: #{e.message()}" end
   end
 end

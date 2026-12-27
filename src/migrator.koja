@@ -37,7 +37,7 @@ struct Migrator
     conn
   end
 
-  priv const MIGRATIONS: List<Migration> = [
+  priv const MIGRATIONS = [
     Migration{version: 1, sql: "CREATE EXTENSION IF NOT EXISTS vector"},
     Migration{version: 2, sql: "CREATE EXTENSION IF NOT EXISTS pg_trgm"},
     Migration{version: 3, sql: """

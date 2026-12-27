@@ -19,9 +19,9 @@ struct Database
   @doc """
   The number of connections the pool holds.
   """
-  const POOL_SIZE: Int = 10
+  const POOL_SIZE = 10
 
-  priv const CHECKOUT_MS: Int = 5000
+  priv const CHECKOUT_MS = 5000
 
   @doc """
   Run pending migrations, then start the connection pool. Either
@@ -103,7 +103,7 @@ struct Database
 
     match Migrator.run(conn)
       Result.Ok(migrated) ->
-        _ = migrated.close()
+        migrated.close()
 
       Result.Err(e) ->
         Log.error("Migration failed. #{e.message()}")

@@ -51,10 +51,7 @@ struct Client
   @doc """
   The default time `stop` waits for the client to stop, 5 seconds.
   """
-  const DEFAULT_STOP_TIMEOUT: Duration = Duration{
-    unit: Duration.Unit.Seconds,
-    value: 5,
-  }
+  const DEFAULT_STOP_TIMEOUT = Duration{unit: Duration.Unit.Seconds, value: 5}
 
   @doc """
   Sends a DELETE request to the given URL. See `send` for the timeout

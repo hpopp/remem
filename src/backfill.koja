@@ -25,10 +25,10 @@ struct Backfill: Process<Backfill.Config, (), ()>
 
   # Observations embedded per pass. Matches the embedder's request
   # batch, so one pass is one call to the embedding server.
-  priv const BATCH: Int = 32
+  priv const BATCH = 32
   # Pause between passes while draining a backlog. Long enough for
   # request traffic to interleave, short enough to drain quickly.
-  priv const DRAIN_MS: Int = 100
+  priv const DRAIN_MS = 100
 
   @doc """
   Schedule the first pass with no delay.

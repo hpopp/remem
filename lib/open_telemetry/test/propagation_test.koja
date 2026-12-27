@@ -1,7 +1,7 @@
 alias Test.require
 
-priv const SPAN_ID: String = "00f067aa0ba902b7"
-priv const TRACE_ID: String = "4bf92f3577b34da6a3ce929d0e0e4736"
+priv const SPAN_ID = "00f067aa0ba902b7"
+priv const TRACE_ID = "4bf92f3577b34da6a3ce929d0e0e4736"
 
 struct PropagationTest
   priv def hex(bytes: Binary) -> String
@@ -102,7 +102,7 @@ struct PropagationTest
       Trace.RootOptions{parent: Option.Some(parent)},
       span -> Process.context(),
     )
-    _ = Trace.Export.pop()
+    Trace.Export.pop()
 
     assert hex(inside.trace_id()) == TRACE_ID
     assert hex(inside.span_id()) != SPAN_ID
@@ -142,7 +142,7 @@ struct PropagationTest
       "request",
       span -> (Propagation.header(Trace.current()), Process.context()),
     )
-    _ = Trace.Export.pop()
+    Trace.Export.pop()
 
     parsed = try require(Propagation.parse(header))
     assert parsed.trace_id() == inside.trace_id()

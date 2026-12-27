@@ -247,8 +247,8 @@ test "the response to a HEAD request goes out with no body"
 end
 
 # The body cap and the head cap of `capped`.
-priv const BODY_CAP: Int = 8
-priv const HEADER_CAP: Int = 128
+priv const BODY_CAP = 8
+priv const HEADER_CAP = 128
 
 # A handler that answers "hello" and sets no `Content-Length`.
 priv def bare(request: Request) -> Response

@@ -17,7 +17,7 @@ struct OTLPTest
       Trace.RootOptions{kind: kind},
       span -> Process.context(),
     )
-    _ = Trace.Export.pop()
+    Trace.Export.pop()
 
     Trace.SpanRecord{
       attributes: attributes,
@@ -35,7 +35,7 @@ struct OTLPTest
   end
 
   priv def no_attributes -> Map<String, Trace.Attribute>
-    Map.new()
+    [:]
   end
 
   test "span encodes the ids, name, kind, and times"
@@ -63,7 +63,7 @@ struct OTLPTest
   end
 
   test "span names its parent"
-    parent: Binary = <<0x00f067aa0ba902b7::64>>
+    parent = <<0x00f067aa0ba902b7::64>>
     record = record(
       "db.query",
       Trace.SpanKind.Internal,

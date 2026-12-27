@@ -90,7 +90,7 @@ struct EntityTools
       end
 
     observations = JsonUtil.distinct(
-      JsonUtil.get_string_list(arguments, "observations").or(List.new()),
+      JsonUtil.get_string_list(arguments, "observations").or([]),
     )
 
     confirm = JsonUtil.parse_confirm(arguments)

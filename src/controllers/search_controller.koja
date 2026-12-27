@@ -16,12 +16,12 @@ struct SearchController
   The number of results `GET /search` returns when the request sets
   no `limit`.
   """
-  const DEFAULT_LIMIT: Int = 10
+  const DEFAULT_LIMIT = 10
 
   @doc """
   The largest `limit` that `GET /search` accepts.
   """
-  const MAX_LIMIT: Int = 100
+  const MAX_LIMIT = 100
 
   @doc """
   Search for entities that match the `q` query parameter.

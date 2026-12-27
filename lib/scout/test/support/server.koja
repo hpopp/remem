@@ -38,9 +38,7 @@ priv def finish_server(
 
   outcome = server.call((), 10000)
 
-  match listener.close()
-    _ -> ()
-  end
+  listener.close()
 
   match outcome
     Result.Ok(Result.Ok(requests)) -> requests
@@ -69,7 +67,7 @@ end
 priv def read_request(socket: TCPSocket, parser: Request.Parser)
   -> (Request, Request.Parser) ! String
 
-  body: Binary = <<>>
+  body = <<>>
   request: Option<Request> = Option.None
 
   loop
@@ -138,14 +136,10 @@ priv def serve(
 
       # A client that stopped waiting has closed, so this write can
       # fail.
-      match socket.write_all(item.bytes, WriterOptions{})
-        _ -> ()
-      end
+      socket.write_all(item.bytes, WriterOptions{})
     end
 
-    match socket.close()
-      _ -> ()
-    end
+    socket.close()
   end
 
   seen

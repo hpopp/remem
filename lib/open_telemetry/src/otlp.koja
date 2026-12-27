@@ -23,7 +23,7 @@ struct OTLP
   Encode an attribute map as an OTLP `KeyValue` list.
   """
   def attributes(map: Map<String, Trace.Attribute>) -> Value
-    items: List<Value> = List.new()
+    items: List<Value> = []
 
     for (key, value) in map
       items = items.append(["key": key, "value": attribute(value)])
@@ -78,15 +78,9 @@ struct OTLP
   def status(status: Trace.Status) -> Option<Value>
     match status
       Trace.Status.Error(message) ->
-        error: Value = ["code": 2, "message": message]
-        Option.Some(error)
-
-      Trace.Status.Ok ->
-        ok: Value = ["code": 1]
-        Option.Some(ok)
-
-      Trace.Status.Unset ->
-        Option.None
+        Option.Some(["code": 2, "message": message])
+      Trace.Status.Ok -> Option.Some(["code": 1])
+      Trace.Status.Unset -> Option.None
     end
   end
 

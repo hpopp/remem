@@ -90,7 +90,7 @@ test "a request from another process uses the same connection"
   other = Task.async(() -> client.get("http://127.0.0.1:23305/b"))
 
   second = try require(Task.await(other))
-  _ = try finish_server(listener, server)
+  try finish_server(listener, server)
   try require(client.stop())
 
   assert (try require(first)).text() == Result.Ok("one")
@@ -107,7 +107,7 @@ test "a response with Connection: close ends the connection"
   client = try require(Client.start())
   first = client.get("http://127.0.0.1:23306/")
   second = client.post("http://127.0.0.1:23306/", "", Headers.new())
-  _ = try finish_server(listener, server)
+  try finish_server(listener, server)
   try require(client.stop())
 
   assert (try require(first)).text() == Result.Ok("one")
@@ -121,7 +121,7 @@ test "a request with Connection: close ends the connection"
   headers = Headers.new().set("Connection", "close")
   first = client.post("http://127.0.0.1:23307/", "", headers)
   second = client.post("http://127.0.0.1:23307/", "", Headers.new())
-  _ = try finish_server(listener, server)
+  try finish_server(listener, server)
   try require(client.stop())
 
   assert (try require(first)).text() == Result.Ok("one")
@@ -134,7 +134,7 @@ test "a body with no length ends the connection"
   client = try require(Client.start())
   first = client.get("http://127.0.0.1:23308/")
   second = client.post("http://127.0.0.1:23308/", "", Headers.new())
-  _ = try finish_server(listener, server)
+  try finish_server(listener, server)
   try require(client.stop())
 
   assert (try require(first)).text() == Result.Ok("one")
@@ -149,7 +149,7 @@ test "a connection that stays idle past idle_timeout is not used again"
   first = client.get("http://127.0.0.1:23309/")
   pause(150)
   second = client.post("http://127.0.0.1:23309/", "", Headers.new())
-  _ = try finish_server(listener, server)
+  try finish_server(listener, server)
   try require(client.stop())
 
   assert (try require(first)).text() == Result.Ok("one")
@@ -222,7 +222,7 @@ test "a request fails with Timeout, and the next request gets a new connection"
   limit = Option.Some(Duration.new(100, Duration.Unit.Milliseconds))
   late = client.get("http://127.0.0.1:23313/", limit)
   next = client.post("http://127.0.0.1:23313/", "", Headers.new())
-  _ = try finish_server(listener, server)
+  try finish_server(listener, server)
   try require(client.stop())
 
   try expect_error(late, Error.Timeout)
@@ -272,7 +272,7 @@ test "a declared body past max_body_bytes fails with BodyTooLarge"
   (listener, server) = try start_server(23315, [[answer("hello")]])
   client = try require(Client.start(Config{max_body_bytes: 4}))
   result = client.get("http://127.0.0.1:23315/")
-  _ = try finish_server(listener, server)
+  try finish_server(listener, server)
   try require(client.stop())
 
   try expect_error(result, Error.BodyTooLarge)
@@ -285,7 +285,7 @@ test "a chunked body past max_body_bytes fails with BodyTooLarge"
   (listener, server) = try start_server(23316, [[chunked]])
   client = try require(Client.start(Config{max_body_bytes: 4}))
   result = client.get("http://127.0.0.1:23316/")
-  _ = try finish_server(listener, server)
+  try finish_server(listener, server)
   try require(client.stop())
 
   try expect_error(result, Error.BodyTooLarge)
@@ -301,8 +301,8 @@ test "one client keeps connections to two origins"
   first = client.get("http://127.0.0.1:23317/")
   second = client.get("http://127.0.0.1:23318/")
   third = client.post("http://127.0.0.1:23317/", "", Headers.new())
-  _ = try finish_server(left_listener, left)
-  _ = try finish_server(right_listener, right)
+  try finish_server(left_listener, left)
+  try finish_server(right_listener, right)
   try require(client.stop())
 
   assert (try require(first)).text() == Result.Ok("left")
@@ -362,7 +362,7 @@ priv def expect_invalid_config(config: Config, expected: String) ! Test.Failure
       fail "expected InvalidConfig, got '#{other.message()}'"
 
     Result.Ok(client) ->
-      _ = client.stop()
+      client.stop()
       fail "expected InvalidConfig, got a client"
   end
 end

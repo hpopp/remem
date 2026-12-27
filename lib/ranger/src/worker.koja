@@ -17,7 +17,7 @@ per accepted socket:
 
 ```
 TCPEvent.Connected(client) ->
-  _ = spawn Worker.start(Worker{client: client, config: self.config})
+  spawn Worker.start(Worker{client: client, config: self.config})
 ```
 
 Its `run` loop reads requests off the socket (HTTP keep-alive),
@@ -46,7 +46,7 @@ struct Worker: Process<Worker, (), ()>
   config: Config
 
   # Bytes pulled per socket read.
-  priv const READ_CHUNK: Int = 8192
+  priv const READ_CHUNK = 8192
 
   @doc """
   Use `config` as the process state.
@@ -119,9 +119,7 @@ struct Worker: Process<Worker, (), ()>
   end
 
   priv def close(self)
-    match self.client.close()
-      _ -> ()
-    end
+    self.client.close()
   end
 
   # The time by which a request that starts now must be complete.
@@ -143,7 +141,7 @@ struct Worker: Process<Worker, (), ()>
   # rejected. Bytes that an earlier read left in the parser start the
   # request at once.
   priv def read_request(self, parser: Request.Parser) -> (Request.Parser, Read)
-    body: Binary = <<>>
+    body = <<>>
     deadline: Option<Instant> = Option.None
     limit = self.config.max_body_bytes
     request: Option<Request> = Option.None
@@ -230,7 +228,7 @@ struct Worker: Process<Worker, (), ()>
   priv def reject(self, status: Status, message: String)
     self.config.on_reject.apply(status)
 
-    _ = self.send(
+    self.send(
       with_connection(
         self.config.error_response.apply(status, message),
         "close",

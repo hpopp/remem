@@ -42,7 +42,7 @@ struct CloudLoggingTest
   end
 
   test "format_log writes the Cloud Logging special fields"
-    object = try require(render(Level.Info, Map.new()))
+    object = try require(render(Level.Info, [:]))
 
     assert JSON.get(object, "severity") == some("INFO")
     assert JSON.get(object, "message") == some("GET /entities 200 12ms")
@@ -53,13 +53,13 @@ struct CloudLoggingTest
   end
 
   test "format_log spells warn as WARNING"
-    object = try require(render(Level.Warn, Map.new()))
+    object = try require(render(Level.Warn, [:]))
 
     assert JSON.get(object, "severity") == some("WARNING")
   end
 
   test "format_log maps trace to DEBUG, the lowest Cloud Logging severity"
-    object = try require(render(Level.Trace, Map.new()))
+    object = try require(render(Level.Trace, [:]))
 
     assert JSON.get(object, "severity") == some("DEBUG")
   end
@@ -106,7 +106,7 @@ struct CloudLoggingTest
   end
 
   test "format_log marks an error for Error Reporting"
-    object = try require(render(Level.Error, Map.new()))
+    object = try require(render(Level.Error, [:]))
     context = JSON.get(object, "serviceContext").or(JSON.NULL)
 
     assert JSON.get(object, "severity") == some("ERROR")
@@ -119,7 +119,7 @@ struct CloudLoggingTest
   end
 
   test "format_log writes no trace fields for a record nobody traced"
-    object = try require(render(Level.Info, Map.new()))
+    object = try require(render(Level.Info, [:]))
 
     assert JSON.get(object, "logging.googleapis.com/trace") == Option.None
     assert JSON.get(object, "logging.googleapis.com/spanId") == Option.None
@@ -132,7 +132,7 @@ struct CloudLoggingTest
       "test",
       (span: Trace.Span) -> (
         Process.context(),
-        formatter().format_log(record(Level.Info, Map.new()))
+        formatter().format_log(record(Level.Info, [:]))
       ),
     )
     object = try require(JSON.decode(line))

@@ -35,7 +35,7 @@ struct OTLPTest
   end
 
   priv def no_attributes -> Map<String, Trace.Attribute>
-    Map.new()
+    [:]
   end
 
   test "span encodes the ids, name, kind, and times"

@@ -30,7 +30,7 @@ struct Cleaner: Process<Cleaner.Config, (), ()>
   @doc """
   Schedule the first sweep at a random time within the interval.
   """
-  fn start(config: Cleaner.Config) -> Self ! StopReason
+  def start(config: Cleaner.Config) -> Self ! StopReason
     me: Ref<(), ()> = Ref.self_ref()
     me.send_after((), Random.int(0, config.interval_ms))
     Cleaner{interval_ms: config.interval_ms, repo: config.repo}
@@ -39,7 +39,7 @@ struct Cleaner: Process<Cleaner.Config, (), ()>
   @doc """
   Run one sweep, then schedule the next sweep.
   """
-  fn handle(self, msg: (), from: Option<ReplyTo<()>>) -> Step<Self>
+  def handle(self, msg: (), from: Option<ReplyTo<()>>) -> Step<Self>
     deleted = self.sweep()
 
     if deleted > 0
@@ -56,7 +56,7 @@ struct Cleaner: Process<Cleaner.Config, (), ()>
     Step.Continue(self)
   end
 
-  priv fn sweep(self) -> Int
+  priv def sweep(self) -> Int
     match SearchLog.prune(
       self.repo,
       Cleaner.RETENTION_DAYS,

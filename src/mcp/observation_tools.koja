@@ -9,7 +9,7 @@ struct ObservationTools
   @doc """
   Add observations to an entity.
   """
-  fn add(arguments: JSONValue, id: JSONValue, repo: Repo, embedder: Embedder)
+  def add(arguments: JSONValue, id: JSONValue, repo: Repo, embedder: Embedder)
     -> Response
 
     (name, observations) =
@@ -34,7 +34,7 @@ struct ObservationTools
   @doc """
   Remove observations from an entity.
   """
-  fn remove(arguments: JSONValue, id: JSONValue, repo: Repo) -> Response
+  def remove(arguments: JSONValue, id: JSONValue, repo: Repo) -> Response
     (name, observations) =
       match args(arguments)
         Result.Ok(parsed) -> parsed
@@ -45,7 +45,7 @@ struct ObservationTools
     ToolResult.render(id, EntityStore.required(updated, name))
   end
 
-  priv fn args(arguments: JSONValue) -> (String, List<String>) ! String
+  priv def args(arguments: JSONValue) -> (String, List<String>) ! String
     name =
       match JSON.get(arguments, "name")
         Option.Some(text: String) when not text.empty?() -> text

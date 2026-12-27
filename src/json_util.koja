@@ -9,7 +9,7 @@ struct JsonUtil
   Parse a `POST /entities` body. `name` and `type` are required
   non-empty strings, `observations` an optional array of strings.
   """
-  fn parse_entity(root: JSONValue) -> (String, String, List<String>) ! Error
+  def parse_entity(root: JSONValue) -> (String, String, List<String>) ! Error
     name = try required_string(root, "name")
     kind = try required_string(root, "type")
 
@@ -29,7 +29,7 @@ struct JsonUtil
   Parse an observations body. `observations` is a required,
   non-empty array of strings.
   """
-  fn parse_observations(root: JSONValue) -> List<String> ! Error
+  def parse_observations(root: JSONValue) -> List<String> ! Error
     observations =
       match JSON.get(root, "observations")
         Option.None -> fail Error.Validation("observations is required")
@@ -50,7 +50,7 @@ struct JsonUtil
   Parse an event body. `content` is a required non-empty string and
   `occurred_at` an optional RFC 3339 timestamp.
   """
-  fn parse_event(root: JSONValue) -> (String, Option<DateTime>) ! Error
+  def parse_event(root: JSONValue) -> (String, Option<DateTime>) ! Error
     content = try required_string(root, "content")
     occurred_at = try JsonUtil.occurred_at(root)
     (content, occurred_at)
@@ -62,14 +62,16 @@ struct JsonUtil
   `Validation`. The REST body parser and the MCP tool share this
   function.
   """
-  fn occurred_at(root: JSONValue) -> Option<DateTime> ! Error
+  def occurred_at(root: JSONValue) -> Option<DateTime> ! Error
     match JSON.get(root, "occurred_at")
       Option.None ->
         Option.None
 
       Option.Some(text: String) ->
         parsed = DateTime.parse(text)
-          rescue _ -> fail Error.Validation("occurred_at must be RFC 3339, got '#{text}'")
+          rescue _ ->
+            fail Error.Validation("occurred_at must be RFC 3339, got '#{text}'")
+          end
         Option.Some(parsed.to_utc())
 
       Option.Some(_) ->
@@ -81,7 +83,7 @@ struct JsonUtil
   Parse a relation body. `from`, `to`, and `type` are required
   non-empty strings.
   """
-  fn parse_relation(root: JSONValue) -> (String, String, String) ! Error
+  def parse_relation(root: JSONValue) -> (String, String, String) ! Error
     from = try required_string(root, "from")
     to = try required_string(root, "to")
     kind = try required_string(root, "type")
@@ -94,9 +96,11 @@ struct JsonUtil
   malformed text, a non-array root, or an unreadable timestamp is a
   bug and fails with `Error.Database`.
   """
-  fn decode_observations(text: String) -> List<Observation> ! Error
+  def decode_observations(text: String) -> List<Observation> ! Error
     decoded = JSON.decode(text)
-      rescue e -> fail Error.Database("malformed observations column: " <> e)
+      rescue e ->
+        fail Error.Database("malformed observations column: " <> e)
+      end
 
     items =
       match decoded
@@ -123,7 +127,7 @@ struct JsonUtil
   Decode the matching-observations column from a search query into
   hits. Malformed text gives an empty list.
   """
-  fn decode_hits(text: String) -> List<ObservationHit>
+  def decode_hits(text: String) -> List<ObservationHit>
     hits: List<ObservationHit> = List.new()
 
     decoded =
@@ -154,7 +158,7 @@ struct JsonUtil
   Read a request body's optional `confirm` flag. An absent or
   non-bool flag reads as `false`.
   """
-  fn parse_confirm(root: JSONValue) -> Bool
+  def parse_confirm(root: JSONValue) -> Bool
     match JSON.get(root, "confirm")
       Option.Some(flag: Bool) -> flag
       _ -> false
@@ -164,14 +168,14 @@ struct JsonUtil
   @doc """
   Parse a body with one required non-empty string field.
   """
-  fn parse_string_field(root: JSONValue, key: String) -> String ! Error
+  def parse_string_field(root: JSONValue, key: String) -> String ! Error
     try required_string(root, key)
   end
 
   @doc """
   Remove duplicate strings. Keep the first occurrences in order.
   """
-  fn distinct(items: List<String>) -> List<String>
+  def distinct(items: List<String>) -> List<String>
     seen: List<String> = List.new()
 
     for item in items
@@ -188,7 +192,7 @@ struct JsonUtil
   is missing or not an integer. A number with a fraction of zero,
   such as `5.0`, is an integer.
   """
-  fn get_int(root: JSONValue, key: String) -> Option<Int>
+  def get_int(root: JSONValue, key: String) -> Option<Int>
     match JSON.get(root, key)
       Option.Some(number: JSON.Number) -> number.to_int().ok()
       _ -> Option.None
@@ -199,25 +203,25 @@ struct JsonUtil
   Return an object field's value as a list of strings, or `None`
   when the field is missing or not an all-string array.
   """
-  fn get_string_list(root: JSONValue, key: String) -> Option<List<String>>
+  def get_string_list(root: JSONValue, key: String) -> Option<List<String>>
     JSON.get(root, key).then(value -> string_list(value))
   end
 
-  priv fn field_string(root: JSONValue, key: String) -> String
+  priv def field_string(root: JSONValue, key: String) -> String
     match JSON.get(root, key)
       Option.Some(text: String) -> text
       _ -> ""
     end
   end
 
-  priv fn field_float(root: JSONValue, key: String) -> Float
+  priv def field_float(root: JSONValue, key: String) -> Float
     match JSON.get(root, key)
       Option.Some(number: JSON.Number) -> number.to_float().or(0.0)
       _ -> 0.0
     end
   end
 
-  priv fn required_string(root: JSONValue, key: String) -> String ! Error
+  priv def required_string(root: JSONValue, key: String) -> String ! Error
     match JSON.get(root, key)
       Option.Some(text: String) when not text.empty?() -> text
       Option.Some(_) ->
@@ -226,7 +230,7 @@ struct JsonUtil
     end
   end
 
-  priv fn string_list(value: JSONValue) -> Option<List<String>>
+  priv def string_list(value: JSONValue) -> Option<List<String>>
     match value
       array: List<JSONValue> ->
         strings: List<String> = List.new()

@@ -51,14 +51,14 @@ struct Worker: Process<Worker, (), ()>
   @doc """
   Use `config` as the process state.
   """
-  fn start(config: Worker) -> Self ! StopReason
+  def start(config: Worker) -> Self ! StopReason
     config
   end
 
   @doc """
   Ignore the message. The worker does all its work in `run`.
   """
-  fn handle(self, msg: (), from: Option<ReplyTo<()>>) -> Step<Self>
+  def handle(self, msg: (), from: Option<ReplyTo<()>>) -> Step<Self>
     Step.Continue(self)
   end
 
@@ -67,7 +67,7 @@ struct Worker: Process<Worker, (), ()>
   request budget is spent. The loop is iterative, so a long
   keep-alive connection does not grow the stack.
   """
-  fn run(self) -> StopReason
+  def run(self) -> StopReason
     # A response is one write, so it must not wait for more bytes. The
     # call fails on a connection that the client already reset.
     match self.client.set_nodelay(true)
@@ -112,20 +112,20 @@ struct Worker: Process<Worker, (), ()>
     StopReason.Normal
   end
 
-  priv fn body_too_large(self) -> Read
+  priv def body_too_large(self) -> Read
     limit = self.config.max_body_bytes
     message = "request body exceeds the #{limit} byte limit"
     Read.Rejected(Status.new(413), message)
   end
 
-  priv fn close(self)
+  priv def close(self)
     match self.client.close()
       _ -> ()
     end
   end
 
   # The time by which a request that starts now must be complete.
-  priv fn read_deadline(self) -> Instant
+  priv def read_deadline(self) -> Instant
     Instant.now().plus(self.config.read_timeout)
   end
 
@@ -142,7 +142,7 @@ struct Worker: Process<Worker, (), ()>
   # has `read_timeout` to arrive, and a request that takes longer is
   # rejected. Bytes that an earlier read left in the parser start the
   # request at once.
-  priv fn read_request(self, parser: Request.Parser) -> (Request.Parser, Read)
+  priv def read_request(self, parser: Request.Parser) -> (Request.Parser, Read)
     body: Binary = <<>>
     deadline: Option<Instant> = Option.None
     limit = self.config.max_body_bytes
@@ -227,17 +227,20 @@ struct Worker: Process<Worker, (), ()>
 
   # Answers a request that the worker rejects, and tells `on_reject`.
   # The caller closes the connection after it.
-  priv fn reject(self, status: Status, message: String)
-    observe = self.config.on_reject
-    observe(status)
+  priv def reject(self, status: Status, message: String)
+    self.config.on_reject.apply(status)
 
-    build = self.config.error_response
-    _ = self.send(with_connection(build(status, message), "close"))
+    _ = self.send(
+      with_connection(
+        self.config.error_response.apply(status, message),
+        "close",
+      ),
+    )
   end
 
   # The answer for a request that the parser rejected. The text of a
   # `Malformed` cause stays out of the response.
-  priv fn rejection(self, cause: Parser.Error) -> Read
+  priv def rejection(self, cause: Parser.Error) -> Read
     match cause
       Parser.Error.HeadersTooLarge ->
         limit = self.config.max_header_bytes
@@ -257,13 +260,11 @@ struct Worker: Process<Worker, (), ()>
   # connection kept open. `on_request` gets the response as the
   # handler built it. The response to a `HEAD` request goes out with
   # no body.
-  priv fn respond(self, request: Request) -> (Response, Bool)
+  priv def respond(self, request: Request) -> (Response, Bool)
     started = Instant.now()
-    handler = self.config.handler
-    response = handler(request)
+    response = self.config.handler.apply(request)
 
-    observe = self.config.on_request
-    observe(request, response, started.elapsed())
+    self.config.on_request.apply(request, response, started.elapsed())
 
     if request.method == Method.Head
       response = without_body(response)
@@ -275,7 +276,7 @@ struct Worker: Process<Worker, (), ()>
   # Writes the whole response. Each write has `write_timeout` to make
   # progress. Returns false when a write failed or timed out, which
   # means the client is gone or does not read.
-  priv fn send(self, response: Response) -> Bool
+  priv def send(self, response: Response) -> Bool
     options = WriterOptions{timeout: Option.Some(self.config.write_timeout)}
 
     match self.client.write_all(response.serialize(), options)
@@ -285,7 +286,7 @@ struct Worker: Process<Worker, (), ()>
   end
 
   # The answer for a request that took longer than `read_timeout`.
-  priv fn timed_out -> Read
+  priv def timed_out -> Read
     Read.Rejected(Status.new(408), "request timed out")
   end
 end
@@ -302,7 +303,7 @@ end
 
 # HTTP/1.1 defaults to keep-alive and HTTP/1.0 to close, but an
 # explicit Connection header overrides either.
-priv fn wants_keep_alive?(req: Request) -> Bool
+priv def wants_keep_alive?(req: Request) -> Bool
   fallback = req.version == Version.HTTP1_1
 
   match req.headers.get("Connection")
@@ -320,7 +321,7 @@ priv fn wants_keep_alive?(req: Request) -> Bool
   end
 end
 
-priv fn with_connection(response: Response, value: String) -> Response
+priv def with_connection(response: Response, value: String) -> Response
   response.headers = response.headers.set("Connection", value)
   response
 end
@@ -328,7 +329,7 @@ end
 # Returns the response to a `HEAD` request. It keeps the
 # `Content-Length` that the handler set, or gets the size of the body
 # when the handler set none, and it carries no body.
-priv fn without_body(response: Response) -> Response
+priv def without_body(response: Response) -> Response
   if not response.headers.has?("Content-Length")
     response.headers = response.headers.set(
       "Content-Length",

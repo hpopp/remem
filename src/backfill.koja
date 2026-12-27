@@ -33,7 +33,7 @@ struct Backfill: Process<Backfill.Config, (), ()>
   @doc """
   Schedule the first pass with no delay.
   """
-  fn start(config: Backfill.Config) -> Self ! StopReason
+  def start(config: Backfill.Config) -> Self ! StopReason
     me: Ref<(), ()> = Ref.self_ref()
     me.send_after((), 0)
     Backfill{
@@ -46,7 +46,7 @@ struct Backfill: Process<Backfill.Config, (), ()>
   @doc """
   Run one pass, then schedule the next pass.
   """
-  fn handle(self, msg: (), from: Option<ReplyTo<()>>) -> Step<Self>
+  def handle(self, msg: (), from: Option<ReplyTo<()>>) -> Step<Self>
     (observations, events) = self.pass()
     embedded = observations + events
 
@@ -70,7 +70,7 @@ struct Backfill: Process<Backfill.Config, (), ()>
   # Embeds one batch and returns how many observation and event rows
   # were updated. Failures log and count as zero, so the next pass
   # waits the full interval.
-  priv fn pass(self) -> (Int, Int)
+  priv def pass(self) -> (Int, Int)
     observations = embed_pending(self.repo, self.embedder)
     remaining = Backfill.BATCH - observations
 
@@ -82,7 +82,7 @@ struct Backfill: Process<Backfill.Config, (), ()>
   end
 end
 
-priv fn embed_pending(repo: Repo, embedder: Embedder) -> Int
+priv def embed_pending(repo: Repo, embedder: Embedder) -> Int
   # A failed read logs and the step ends here.
   rows =
     match EntityStore.unembedded(repo, Backfill.BATCH)
@@ -115,7 +115,7 @@ priv fn embed_pending(repo: Repo, embedder: Embedder) -> Int
   end
 end
 
-priv fn embed_pending_events(repo: Repo, embedder: Embedder, limit: Int) -> Int
+priv def embed_pending_events(repo: Repo, embedder: Embedder, limit: Int) -> Int
   rows =
     match EventStore.unembedded(repo, limit)
       Result.Ok(rows) ->
@@ -150,7 +150,7 @@ end
 
 # Logs a failed step. `Unavailable` stays silent, because the pool
 # logs its own failed connection attempts. The next pass tries again.
-priv fn warn(message: String, e: Error)
+priv def warn(message: String, e: Error)
   match e
     Error.Unavailable(_) -> ()
     _ -> Log.warn("#{message} #{e.message()}")

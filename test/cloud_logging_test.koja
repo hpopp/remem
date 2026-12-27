@@ -9,7 +9,7 @@ alias Test.require
 priv const LOGGED_AT: Int = 1_790_193_600_123_456
 
 struct CloudLoggingTest
-  priv fn formatter -> CloudLogging
+  priv def formatter -> CloudLogging
     CloudLogging{
       project_id: "example-project",
       service_name: "remem",
@@ -19,7 +19,7 @@ struct CloudLoggingTest
 
   # A record stamped with the calling process's context, which is the
   # zero context unless the test opened a span.
-  priv fn record(level: Level, attributes: Map<String, LogAttribute>) -> Record
+  priv def record(level: Level, attributes: Map<String, LogAttribute>) -> Record
     Record{
       attributes: attributes,
       context: Process.context(),
@@ -31,11 +31,11 @@ struct CloudLoggingTest
 
   # The expected side of a comparison with `JSON.get`. A literal
   # argument becomes the matching JSON value.
-  priv fn some(value: Value) -> Option<Value>
+  priv def some(value: Value) -> Option<Value>
     Option.Some(value)
   end
 
-  priv fn render(level: Level, attributes: Map<String, LogAttribute>)
+  priv def render(level: Level, attributes: Map<String, LogAttribute>)
     -> Value ! String
 
     try JSON.decode(formatter().format_log(record(level, attributes)))
@@ -130,12 +130,10 @@ struct CloudLoggingTest
   test "format_log links a record emitted under a span to its trace"
     (context, line) = Trace.root(
       "test",
-      fn (span: Trace.Span) -> (Process.Context, String)
-        (
-          Process.context(),
-          formatter().format_log(record(Level.Info, Map.new()))
-        )
-      end,
+      (span: Trace.Span) -> (
+        Process.context(),
+        formatter().format_log(record(Level.Info, Map.new()))
+      ),
     )
     object = try require(JSON.decode(line))
     trace_id = Base.encode16(context.trace_id())

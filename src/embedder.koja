@@ -29,7 +29,7 @@ struct Embedder
   when the server is unreachable, answers non-200, or returns a
   shape other than one array of numbers.
   """
-  fn embed(self, text: String) -> String ! Error
+  def embed(self, text: String) -> String ! Error
     vectors = try self.embed_many([text])
 
     match vectors.first()
@@ -43,7 +43,7 @@ struct Embedder
   out in batches of `Embedder.BATCH` and the first failure aborts the
   rest.
   """
-  fn embed_many(self, texts: List<String>) -> List<String> ! Error
+  def embed_many(self, texts: List<String>) -> List<String> ! Error
     vectors: List<String> = List.new()
 
     if texts.empty?()
@@ -60,11 +60,11 @@ struct Embedder
     vectors
   end
 
-  priv fn request(self, texts: List<String>) -> List<String> ! Error
+  priv def request(self, texts: List<String>) -> List<String> ! Error
     try Trace.span(
       "POST /embed",
       Trace.SpanKind.Client,
-      fn (span: Trace.Span) -> Result<List<String>, Error>
+      fn (span: Trace.Span) ->
         span.attribute("http.request.method", "POST")
         span.attribute("url.full", Attribute.from(self.url <> "/embed"))
         span.attribute("embedding.batch_size", Attribute.from(texts.length()))
@@ -73,7 +73,7 @@ struct Embedder
     )
   end
 
-  priv fn post(self, texts: List<String>) -> List<String> ! Error
+  priv def post(self, texts: List<String>) -> List<String> ! Error
     payload: JSONValue = ["inputs": texts.to_json()]
     headers =
       Headers.new()
@@ -85,19 +85,21 @@ struct Embedder
       JSON.encode(payload),
       headers,
     )
-      rescue e -> fail Error.Embedding(e.message())
+      rescue e -> fail Error.Embedding(e.message()) end
 
     if response.status.code != 200
-      detail = response.text() rescue _ -> "(body is not valid UTF-8)"
+      detail = response.text() rescue _ -> "(body is not valid UTF-8)" end
       fail Error.Embedding("embedding server returned #{response.status.code}: " <>
         detail)
     end
 
     text = response.text()
-      rescue _ -> fail Error.Embedding("malformed response: body is not valid UTF-8")
+      rescue _ ->
+        fail Error.Embedding("malformed response: body is not valid UTF-8")
+      end
 
     decoded = JSON.decode(text)
-      rescue e -> fail Error.Embedding("malformed response: " <> e)
+      rescue e -> fail Error.Embedding("malformed response: " <> e) end
 
     vectors = try vector_literals(decoded)
 
@@ -109,7 +111,7 @@ struct Embedder
   end
 
   # TEI answers `[[f1, f2, ...], ...]`: one inner array per input.
-  priv fn vector_literals(decoded: JSONValue) -> List<String> ! Error
+  priv def vector_literals(decoded: JSONValue) -> List<String> ! Error
     outer =
       match decoded
         array: List<JSONValue> -> array
@@ -131,7 +133,7 @@ struct Embedder
     literals
   end
 
-  priv fn vector_literal(numbers: List<JSONValue>) -> String ! Error
+  priv def vector_literal(numbers: List<JSONValue>) -> String ! Error
     parts: List<String> = List.new()
 
     for number in numbers

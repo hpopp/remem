@@ -11,8 +11,12 @@ struct EntityTools
   @doc """
   Search for entities that match a query.
   """
-  fn search(arguments: JSONValue, id: JSONValue, repo: Repo, embedder: Embedder)
-    -> Response
+  def search(
+    arguments: JSONValue,
+    id: JSONValue,
+    repo: Repo,
+    embedder: Embedder,
+  ) -> Response
 
     query =
       match JSON.get(arguments, "query")
@@ -31,7 +35,7 @@ struct EntityTools
 
     # The log is bookkeeping, so a failed insert never fails the search.
     SearchLog.record(repo, query)
-      rescue e -> Log.warn("Search log write failed. #{e.message()}")
+      rescue e -> Log.warn("Search log write failed. #{e.message()}") end
 
     # Embedder down means fuzzy-only ranking, not a failed search.
     embedding =
@@ -53,7 +57,7 @@ struct EntityTools
   @doc """
   Fetch one entity with its relations and recent events.
   """
-  fn get(arguments: JSONValue, id: JSONValue, repo: Repo) -> Response
+  def get(arguments: JSONValue, id: JSONValue, repo: Repo) -> Response
     name =
       match JSON.get(arguments, "name")
         Option.Some(text: String) when not text.empty?() -> text
@@ -66,8 +70,12 @@ struct EntityTools
   @doc """
   Create an entity.
   """
-  fn create(arguments: JSONValue, id: JSONValue, repo: Repo, embedder: Embedder)
-    -> Response
+  def create(
+    arguments: JSONValue,
+    id: JSONValue,
+    repo: Repo,
+    embedder: Embedder,
+  ) -> Response
 
     name =
       match JSON.get(arguments, "name")
@@ -101,7 +109,7 @@ struct EntityTools
   @doc """
   Rename an entity.
   """
-  fn rename(arguments: JSONValue, id: JSONValue, repo: Repo) -> Response
+  def rename(arguments: JSONValue, id: JSONValue, repo: Repo) -> Response
     name =
       match JSON.get(arguments, "name")
         Option.Some(text: String) when not text.empty?() -> text
@@ -121,7 +129,7 @@ struct EntityTools
   @doc """
   Merge two entities.
   """
-  fn merge(arguments: JSONValue, id: JSONValue, repo: Repo) -> Response
+  def merge(arguments: JSONValue, id: JSONValue, repo: Repo) -> Response
     source =
       match JSON.get(arguments, "source")
         Option.Some(text: String) when not text.empty?() -> text
@@ -140,7 +148,7 @@ struct EntityTools
   @doc """
   Fetch a list of entity summaries.
   """
-  fn list(arguments: JSONValue, id: JSONValue, repo: Repo) -> Response
+  def list(arguments: JSONValue, id: JSONValue, repo: Repo) -> Response
     limit = JsonUtil.get_int(arguments, "limit").or(Params.DEFAULT_PAGE_LIMIT)
     offset = JsonUtil.get_int(arguments, "offset").or(0)
 
@@ -162,7 +170,7 @@ struct EntityTools
   @doc """
   Delete an entity.
   """
-  fn delete(arguments: JSONValue, id: JSONValue, repo: Repo) -> Response
+  def delete(arguments: JSONValue, id: JSONValue, repo: Repo) -> Response
     name =
       match JSON.get(arguments, "name")
         Option.Some(text: String) when not text.empty?() -> text
@@ -178,7 +186,7 @@ struct EntityTools
     )
   end
 
-  priv fn search_payload(
+  priv def search_payload(
     query: String,
     found: Result<List<SearchResult>, Error>,
   ) -> JSONValue ! Error
@@ -187,7 +195,7 @@ struct EntityTools
     ["query": query, "results": results.to_json()]
   end
 
-  priv fn entity_payload(repo: Repo, name: String) -> JSONValue ! Error
+  priv def entity_payload(repo: Repo, name: String) -> JSONValue ! Error
     entity = try EntityStore.required(EntityStore.find(repo, name), name)
     relations = try RelationStore.for_entity(repo, name)
 
@@ -202,7 +210,7 @@ struct EntityTools
     ]
   end
 
-  priv fn list_payload(listed: Result<List<EntitySummary>, Error>)
+  priv def list_payload(listed: Result<List<EntitySummary>, Error>)
     -> JSONValue ! Error
 
     summaries = try listed

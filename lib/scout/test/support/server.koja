@@ -17,21 +17,21 @@ end
 
 # An answer with a 200 status and `body`, on a connection that stays
 # open.
-priv fn answer(body: String) -> Answer
+priv def answer(body: String) -> Answer
   head = "HTTP/1.1 200 OK\r\nContent-Length: #{body.byte_length()}\r\n\r\n"
   Answer{bytes: (head <> body).to_binary()}
 end
 
 # An answer with a 200 status and `body` that asks the client to
 # close the connection.
-priv fn closing_answer(body: String) -> Answer
+priv def closing_answer(body: String) -> Answer
   head = "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: #{body.byte_length()}\r\n\r\n"
   Answer{bytes: (head <> body).to_binary()}
 end
 
 # Waits for the server to finish its script, closes the listener, and
 # returns the requests that the server read.
-priv fn finish_server(
+priv def finish_server(
   listener: TCPListener,
   server: Ref<(), Result<List<Request>, String>>,
 ) -> List<Request> ! Test.Failure
@@ -50,12 +50,12 @@ priv fn finish_server(
 end
 
 # A limit long enough that only a broken test reaches it.
-priv fn patience -> Option<Duration>
+priv def patience -> Option<Duration>
   Option.Some(Duration.new(5, Duration.Unit.Seconds))
 end
 
 # Waits for `ms` milliseconds.
-priv fn pause(ms: Int)
+priv def pause(ms: Int)
   receive
     event: Process.Lifecycle ->
       ()
@@ -66,7 +66,7 @@ end
 
 # Reads one request from `socket`. Returns the request and the parser,
 # which holds the bytes of a request that follows.
-priv fn read_request(socket: TCPSocket, parser: Request.Parser)
+priv def read_request(socket: TCPSocket, parser: Request.Parser)
   -> (Request, Request.Parser) ! String
 
   body: Binary = <<>>
@@ -74,7 +74,7 @@ priv fn read_request(socket: TCPSocket, parser: Request.Parser)
 
   loop
     (parser, event) = parser.next()
-      rescue e -> fail "server parse: " <> e.message()
+      rescue e -> fail "server parse: " <> e.message() end
 
     match event
       Option.Some(Request.Parser.Event.Request(head)) ->
@@ -90,7 +90,7 @@ priv fn read_request(socket: TCPSocket, parser: Request.Parser)
 
       Option.None ->
         chunk = socket.read(4096, ReaderOptions{timeout: patience()})
-          rescue _ -> fail "server read failed"
+          rescue _ -> fail "server read failed" end
 
         if chunk.byte_size() == 0
           fail "the client closed before its request was complete"
@@ -109,7 +109,7 @@ end
 # A client that opens fewer connections than the script has makes the
 # server fail on its accept. A client that opens more gets no answer
 # on the extra connection.
-priv fn serve(
+priv def serve(
   listener: TCPListener,
   script: List<List<Answer>>,
   tls: Option<TLSConfig>,
@@ -119,13 +119,13 @@ priv fn serve(
 
   for answers in script
     plain = listener.accept(patience())
-      rescue e -> fail "accept: " <> e.message()
+      rescue e -> fail "accept: " <> e.message() end
 
     socket =
       match tls
         Option.Some(config) ->
           plain.accept_tls(config, patience())
-            rescue _ -> fail "the TLS handshake failed"
+            rescue _ -> fail "the TLS handshake failed" end
         Option.None -> plain
       end
 
@@ -153,21 +153,19 @@ end
 
 # Binds a loopback listener on `port` and serves `script` from a new
 # process.
-priv fn start_server(port: Int, script: List<List<Answer>>)
+priv def start_server(port: Int, script: List<List<Answer>>)
   -> (TCPListener, Ref<(), Result<List<Request>, String>>) ! Test.Failure
 
   addr = SocketAddress{ip: IPAddress.LOOPBACK, port: port}
   listener = try require(TCPListener.bind_addr(addr))
 
-  server = Task.async(fn () -> Result<List<Request>, String>
-    serve(listener, script, Option.None)
-  end)
+  server = Task.async(() -> serve(listener, script, Option.None))
   (listener, server)
 end
 
 # Binds a loopback listener on `port` and serves `script` over TLS
 # from a new process.
-priv fn start_tls_server(
+priv def start_tls_server(
   port: Int,
   script: List<List<Answer>>,
   config: TLSConfig,
@@ -176,8 +174,6 @@ priv fn start_tls_server(
   addr = SocketAddress{ip: IPAddress.LOOPBACK, port: port}
   listener = try require(TCPListener.bind_addr(addr))
 
-  server = Task.async(fn () -> Result<List<Request>, String>
-    serve(listener, script, Option.Some(config))
-  end)
+  server = Task.async(() -> serve(listener, script, Option.Some(config)))
   (listener, server)
 end

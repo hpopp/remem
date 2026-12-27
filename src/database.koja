@@ -27,23 +27,20 @@ struct Database
   Run pending migrations, then start the connection pool. Either
   step can fail with `StopReason.Shutdown`.
   """
-  fn start(settings: Config.Database) -> Pool<Connection> ! StopReason
+  def start(settings: Config.Database) -> Pool<Connection> ! StopReason
     db_config = connection_config(settings)
     try migrate(db_config)
 
-    create =
-      fn () -> Result<Connection, String>
-        Connection.connect(db_config).map_err(e -> e.message())
-      end
+    create = fn -> Connection.connect(db_config).map_err(e -> e.message()) end
 
     # The pool closes and replaces any connection that comes back
     # closed or stuck in a transaction, so a database restart heals
     # instead of leaving broken sockets on the shelf.
     pool_config = PoolConfig{
       create: create,
-      destroy: Option.Some(fn (conn: Connection) -> () _ = conn.close() end),
+      destroy: Option.Some(fn (conn: Connection) -> _ = conn.close() end),
       size: Database.POOL_SIZE,
-      valid: Option.Some(fn (conn: Connection) -> Bool conn.idle?() end),
+      valid: Option.Some(fn (conn: Connection) -> conn.idle?() end),
     }
 
     match Pool.start(pool_config)
@@ -73,25 +70,25 @@ struct Database
   span under the calling process's context, and an `Err` outcome marks
   the span as failed. Outside a sampled trace the span records nothing.
   """
-  fn with_connection<T>(
+  def with_connection<T>(
     pool: Pool<Connection>,
-    work: fn (Connection) -> (Connection, Result<T, Error>),
+    work: (Connection -> (Connection, Result<T, Error>)),
   ) -> T ! Error
 
-    try Trace.span("db.query", fn (span: Trace.Span)
+    try Trace.span("db.query", fn (span: Trace.Span) ->
         span.attribute("db.system", "postgresql")
         Error.mark_span(span, run(pool, work))
       end)
   end
 
-  priv fn connection_config(settings: Config.Database) -> DbConfig
+  priv def connection_config(settings: Config.Database) -> DbConfig
     DbConfig.new(settings.host, settings.port, settings.user, settings.name)
       .with_password(settings.password)
       .with_statement_cache_size(settings.statement_cache)
   end
 
   # Runs pending migrations on a dedicated connection, closed after.
-  priv fn migrate(db_config: DbConfig) ! StopReason
+  priv def migrate(db_config: DbConfig) ! StopReason
     conn =
       match Connection.connect(db_config)
         Result.Err(e) ->
@@ -114,15 +111,15 @@ struct Database
     end
   end
 
-  priv fn run<T>(
+  priv def run<T>(
     pool: Pool<Connection>,
-    work: fn (Connection) -> (Connection, Result<T, Error>),
+    work: (Connection -> (Connection, Result<T, Error>)),
   ) -> T ! Error
 
     lease = pool.checkout(Database.CHECKOUT_MS)
-      rescue _ -> fail Error.Unavailable("no database connection available")
+      rescue _ -> fail Error.Unavailable("no database connection available") end
 
-    (db, outcome) = work(lease.resource)
+    (db, outcome) = work.apply(lease.resource)
     lease.resource = db
     pool.checkin(lease)
     try outcome

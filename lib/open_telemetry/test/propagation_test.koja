@@ -4,13 +4,13 @@ priv const SPAN_ID: String = "00f067aa0ba902b7"
 priv const TRACE_ID: String = "4bf92f3577b34da6a3ce929d0e0e4736"
 
 struct PropagationTest
-  priv fn hex(bytes: Binary) -> String
+  priv def hex(bytes: Binary) -> String
     Base.encode16(bytes)
   end
 
   # The context a process would carry inside a span that is the
   # parent itself, so `header` writes the parent's own ids back.
-  priv fn context(parent: Trace.Parent) -> Process.Context
+  priv def context(parent: Trace.Parent) -> Process.Context
     Process.Context{
       flags: parent.sampled ? 1 : 0,
       span: parent.span,

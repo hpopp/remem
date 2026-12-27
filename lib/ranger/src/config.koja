@@ -26,14 +26,14 @@ has to arrive, from its first byte to its last. `write_timeout` is
 the time each write of a response has.
 """
 struct Config
-  error_response: fn (Status, String) -> Response = &Config.plain_error/2
-  handler: fn (Request) -> Response
+  error_response: (Status, String -> Response) = &Config.plain_error/2
+  handler: (Request -> Response)
   idle_timeout: Duration = Config.DEFAULT_IDLE_TIMEOUT
   max_body_bytes: Int = Config.DEFAULT_MAX_BODY_BYTES
   max_header_bytes: Int = Config.DEFAULT_MAX_HEADER_BYTES
   max_requests_per_connection: Int = Config.DEFAULT_MAX_REQUESTS_PER_CONNECTION
-  on_reject: fn (Status) -> () = &Config.ignore_reject/1
-  on_request: fn (Request, Response, Duration) -> () = &Config.ignore_request/3
+  on_reject: (Status -> ()) = &Config.ignore_reject/1
+  on_request: (Request, Response, Duration -> ()) = &Config.ignore_request/3
   read_timeout: Duration = Config.DEFAULT_READ_TIMEOUT
   write_timeout: Duration = Config.DEFAULT_WRITE_TIMEOUT
 
@@ -41,10 +41,7 @@ struct Config
   The default time the worker waits for the first byte of a request,
   60 seconds.
   """
-  const DEFAULT_IDLE_TIMEOUT: Duration = Duration{
-    unit: Duration.Unit.Seconds,
-    value: 60,
-  }
+  const DEFAULT_IDLE_TIMEOUT = Duration{unit: Duration.Unit.Seconds, value: 60}
 
   @doc """
   The default largest request body the worker accepts, 1 MiB.
@@ -65,24 +62,18 @@ struct Config
   The default time the worker gives a request to arrive, from its
   first byte to its last, 30 seconds.
   """
-  const DEFAULT_READ_TIMEOUT: Duration = Duration{
-    unit: Duration.Unit.Seconds,
-    value: 30,
-  }
+  const DEFAULT_READ_TIMEOUT = Duration{unit: Duration.Unit.Seconds, value: 30}
 
   @doc """
   The default time the worker gives each write of a response, 30
   seconds.
   """
-  const DEFAULT_WRITE_TIMEOUT: Duration = Duration{
-    unit: Duration.Unit.Seconds,
-    value: 30,
-  }
+  const DEFAULT_WRITE_TIMEOUT = Duration{unit: Duration.Unit.Seconds, value: 30}
 
   @doc """
   Set the function that builds the response for a rejected request.
   """
-  fn with_error_response(self, build: fn (Status, String) -> Response) -> Config
+  def with_error_response(self, build: (Status, String -> Response)) -> Config
     self.error_response = build
     self
   end
@@ -90,7 +81,7 @@ struct Config
   @doc """
   Set how long the worker waits for the first byte of a request.
   """
-  fn with_idle_timeout(self, limit: Duration) -> Config
+  def with_idle_timeout(self, limit: Duration) -> Config
     self.idle_timeout = limit
     self
   end
@@ -98,7 +89,7 @@ struct Config
   @doc """
   Set the largest request body the worker accepts, in bytes.
   """
-  fn with_max_body_bytes(self, limit: Int) -> Config
+  def with_max_body_bytes(self, limit: Int) -> Config
     self.max_body_bytes = limit
     self
   end
@@ -106,7 +97,7 @@ struct Config
   @doc """
   Set the largest request head the worker accepts, in bytes.
   """
-  fn with_max_header_bytes(self, limit: Int) -> Config
+  def with_max_header_bytes(self, limit: Int) -> Config
     self.max_header_bytes = limit
     self
   end
@@ -114,7 +105,7 @@ struct Config
   @doc """
   Set how many requests one connection can serve.
   """
-  fn with_max_requests_per_connection(self, limit: Int) -> Config
+  def with_max_requests_per_connection(self, limit: Int) -> Config
     self.max_requests_per_connection = limit
     self
   end
@@ -122,7 +113,7 @@ struct Config
   @doc """
   Set the hook that runs when the worker rejects a request.
   """
-  fn with_on_reject(self, observe: fn (Status) -> ()) -> Config
+  def with_on_reject(self, observe: (Status -> ())) -> Config
     self.on_reject = observe
     self
   end
@@ -130,7 +121,7 @@ struct Config
   @doc """
   Set the hook that runs after each dispatched request.
   """
-  fn with_on_request(self, observe: fn (Request, Response, Duration) -> ())
+  def with_on_request(self, observe: (Request, Response, Duration -> ()))
     -> Config
 
     self.on_request = observe
@@ -141,7 +132,7 @@ struct Config
   Set how long a request can take to arrive, from its first byte to
   its last.
   """
-  fn with_read_timeout(self, limit: Duration) -> Config
+  def with_read_timeout(self, limit: Duration) -> Config
     self.read_timeout = limit
     self
   end
@@ -149,7 +140,7 @@ struct Config
   @doc """
   Set how long each write of a response can take.
   """
-  fn with_write_timeout(self, limit: Duration) -> Config
+  def with_write_timeout(self, limit: Duration) -> Config
     self.write_timeout = limit
     self
   end
@@ -157,7 +148,7 @@ struct Config
   @doc """
   Build the default error response, a plain text line.
   """
-  fn plain_error(status: Status, message: String) -> Response
+  def plain_error(status: Status, message: String) -> Response
     response = Response.new(status, message)
     response.headers = response.headers.set(
       "Content-Type",
@@ -169,14 +160,14 @@ struct Config
   @doc """
   Do nothing. This is the default `on_reject` hook.
   """
-  fn ignore_reject(status: Status)
+  def ignore_reject(status: Status)
     ()
   end
 
   @doc """
   Do nothing. This is the default `on_request` hook.
   """
-  fn ignore_request(request: Request, response: Response, elapsed: Duration)
+  def ignore_request(request: Request, response: Response, elapsed: Duration)
     ()
   end
 end

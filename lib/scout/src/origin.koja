@@ -12,7 +12,7 @@ struct Origin
   URI has no scheme or no host, or when the scheme is not `http` or
   `https`. A URI with no port gets the default port of its scheme.
   """
-  fn from_uri(uri: URI) -> Origin ! Error
+  def from_uri(uri: URI) -> Origin ! Error
     scheme = try uri.scheme.or_err(
       Error.InvalidUrl("URL must be absolute and use http or https: #{uri}"),
     )
@@ -38,14 +38,14 @@ struct Origin
   Returns the origin as text, like `https://example.com:443`. Two
   origins are the same when their keys are equal.
   """
-  fn key(self) -> String
+  def key(self) -> String
     "#{self.scheme}://#{self.host}:#{self.port}"
   end
 
   @doc """
   Returns `true` when a connection to the origin uses TLS.
   """
-  fn secure?(self) -> Bool
+  def secure?(self) -> Bool
     self.scheme == "https"
   end
 end

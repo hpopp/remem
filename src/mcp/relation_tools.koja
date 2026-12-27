@@ -9,7 +9,7 @@ struct RelationTools
   @doc """
   Create a relation between two entities.
   """
-  fn create(arguments: JSONValue, id: JSONValue, repo: Repo) -> Response
+  def create(arguments: JSONValue, id: JSONValue, repo: Repo) -> Response
     (from, to, kind) =
       match args(arguments)
         Result.Ok(parsed) -> parsed
@@ -22,7 +22,7 @@ struct RelationTools
   @doc """
   Delete a relation.
   """
-  fn delete(arguments: JSONValue, id: JSONValue, repo: Repo) -> Response
+  def delete(arguments: JSONValue, id: JSONValue, repo: Repo) -> Response
     (from, to, kind) =
       match args(arguments)
         Result.Ok(parsed) -> parsed
@@ -39,7 +39,7 @@ struct RelationTools
     )
   end
 
-  priv fn args(arguments: JSONValue) -> (String, String, String) ! String
+  priv def args(arguments: JSONValue) -> (String, String, String) ! String
     from =
       match JSON.get(arguments, "from")
         Option.Some(text: String) when not text.empty?() -> text

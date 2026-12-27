@@ -1,4 +1,4 @@
-FROM kojalang/koja:0.21 AS build
+FROM kojalang/koja:0.22 AS build
 
 WORKDIR /app
 

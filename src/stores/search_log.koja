@@ -12,7 +12,7 @@ struct SearchLog
   @doc """
   Record one search query.
   """
-  fn record(repo: Repo, query: String) ! Error
+  def record(repo: Repo, query: String) ! Error
     try repo.execute(
       "INSERT INTO search_log (query) VALUES ($1)",
       [Value.string(query)],
@@ -23,7 +23,7 @@ struct SearchLog
   Delete up to `limit` rows older than `days`. Return the number of
   deleted rows. The `Cleaner` calls this on its sweep timer.
   """
-  fn prune(repo: Repo, days: Int, limit: Int) -> Int ! Error
+  def prune(repo: Repo, days: Int, limit: Int) -> Int ! Error
     try repo.execute("""
       DELETE FROM search_log
       WHERE id IN (

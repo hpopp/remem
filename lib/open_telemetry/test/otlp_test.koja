@@ -4,7 +4,7 @@ struct OTLPTest
   # A finished record whose context the stdlib minted, so the ids are
   # well formed. The queued record is popped so it does not leak into
   # another test.
-  priv fn record(
+  priv def record(
     name: String,
     kind: Trace.SpanKind,
     attributes: Map<String, Trace.Attribute>,
@@ -34,7 +34,7 @@ struct OTLPTest
     }
   end
 
-  priv fn no_attributes -> Map<String, Trace.Attribute>
+  priv def no_attributes -> Map<String, Trace.Attribute>
     Map.new()
   end
 

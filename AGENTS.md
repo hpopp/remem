@@ -32,6 +32,6 @@ Set `KOJA_DIAGNOSTICS=short` to print each diagnostic on one line.
   new value, so rebind the result: `list = list.append(42)`.
 - `-> T ! E` declares a fallible function. `try expr` unwraps or
   propagates the error, `fail e` returns an error, and
-  `expr rescue e -> handler` handles it inline.
+  `expr rescue e -> handler end` handles it inline.
 - Files in one package share a namespace. Same-package code needs no
   imports. Use `alias Pkg.Type` to shorten external package paths.

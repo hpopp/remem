@@ -14,7 +14,7 @@ enum Error
   @doc """
   Return a human-readable description of the error.
   """
-  fn message(self) -> String
+  def message(self) -> String
     match self
       Error.Database(detail) -> "database error: " <> detail
       Error.Duplicate(detail) -> detail
@@ -29,7 +29,7 @@ enum Error
   Wrap a driver error. A unique violation (SQLSTATE 23505) becomes
   `Duplicate` with the server text, everything else `Database`.
   """
-  fn from_postgres(e: Postgres.Error) -> Error
+  def from_postgres(e: Postgres.Error) -> Error
     match e
       Postgres.Error.Server(server_error) ->
         server_error.code == "23505"
@@ -45,7 +45,7 @@ enum Error
   Replace the text of a `Duplicate` with `detail`. Return any other
   error unchanged.
   """
-  fn duplicate_as(self, detail: String) -> Error
+  def duplicate_as(self, detail: String) -> Error
     match self
       Error.Duplicate(_) -> Error.Duplicate(detail)
       _ -> self
@@ -56,7 +56,7 @@ enum Error
   If `outcome` is an `Err`, set the span status to `Error` with the
   error's message. Return `outcome` unchanged in both cases.
   """
-  fn mark_span<T>(span: Trace.Span, outcome: Result<T, Error>)
+  def mark_span<T>(span: Trace.Span, outcome: Result<T, Error>)
     -> Result<T, Error>
 
     match outcome

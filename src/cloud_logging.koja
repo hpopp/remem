@@ -49,7 +49,7 @@ struct CloudLogging: Log.Formatter<String>
   @doc """
   Render one record as a single line of JSON.
   """
-  fn format_log(self, record: Record) -> String
+  def format_log(self, record: Record) -> String
     fields: List<(String, Value)> = [
       ("severity", severity(record.level)),
       ("message", record.message),
@@ -78,7 +78,7 @@ struct CloudLogging: Log.Formatter<String>
   end
 
   # The trace correlation fields, empty for a record nobody traced.
-  priv fn trace_fields(self, record: Record) -> List<(String, Value)>
+  priv def trace_fields(self, record: Record) -> List<(String, Value)>
     trace_id = Base.encode16(record.context.trace_id())
 
     if trace_id == CloudLogging.ZERO_TRACE
@@ -95,7 +95,7 @@ struct CloudLogging: Log.Formatter<String>
     ]
   end
 
-  priv fn error_fields(self) -> List<(String, Value)>
+  priv def error_fields(self) -> List<(String, Value)>
     [
       ("@type", CloudLogging.REPORTED_ERROR),
       (
@@ -108,13 +108,13 @@ end
 
 # The timestamp as ISO 8601 in UTC with microseconds, such as
 # `2026-09-23T20:00:00.123456Z`.
-priv fn time(record: Record) -> String
+priv def time(record: Record) -> String
   DateTime{timestamp: record.timestamp, zone: TimeZone.UTC}.to_string()
 end
 
 # Cloud Logging spells the levels differently from the text format, and
 # it has no severity below DEBUG, so a Trace record lands there.
-priv fn severity(level: Level) -> String
+priv def severity(level: Level) -> String
   match level
     Level.Debug -> "DEBUG"
     Level.Error -> "ERROR"
@@ -125,7 +125,7 @@ priv fn severity(level: Level) -> String
 end
 
 # An attribute as the matching JSON scalar.
-priv fn attribute_json(attribute: LogAttribute) -> Value
+priv def attribute_json(attribute: LogAttribute) -> Value
   match attribute.value
     b: Bool -> b.to_json()
     f: Float -> f.to_json()
@@ -137,7 +137,7 @@ end
 # Pulls the HTTP attributes out of `attributes` into an `httpRequest`
 # object and returns what is left. `None` when the record has none of
 # them.
-priv fn split_http(attributes: Map<String, LogAttribute>)
+priv def split_http(attributes: Map<String, LogAttribute>)
   -> (Option<Value>, Map<String, LogAttribute>)
 
   request: List<(String, Value)> = List.new()
@@ -187,7 +187,7 @@ end
 # Cloud Logging wants a latency as a protobuf `Duration` string,
 # decimal seconds with an `s` suffix. An attribute that is not an
 # integer count of microseconds passes through as given.
-priv fn latency(duration: LogAttribute) -> Value
+priv def latency(duration: LogAttribute) -> Value
   match duration.value
     micros: Int ->
       seconds = micros / CloudLogging.MICROSECONDS_PER_SECOND
@@ -199,7 +199,7 @@ priv fn latency(duration: LogAttribute) -> Value
   end
 end
 
-priv fn pad_six(value: Int) -> String
+priv def pad_six(value: Int) -> String
   digits = "#{value}"
 
   while digits.length() < 6

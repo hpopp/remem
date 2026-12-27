@@ -52,7 +52,7 @@ parent = request.headers.get(Propagation.HEADER).then(h -> Propagation.parse(h).
 response = Trace.root(
   "GET /entities",
   Trace.RootOptions{kind: Trace.SpanKind.Server, parent: parent},
-  fn (span: Trace.Span) -> Response
+  fn (span: Trace.Span) ->
     response = handle(request)
     span.attribute("http.response.status_code", response.status.code)
     response

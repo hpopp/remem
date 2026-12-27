@@ -9,7 +9,7 @@ struct Embedding
   Compose the text one observation embeds under. The entity name and
   type lead so the entity stays part of the cue.
   """
-  fn observation_text(name: String, kind: String, content: String) -> String
+  def observation_text(name: String, kind: String, content: String) -> String
     "#{name} (#{kind}): #{content}"
   end
 
@@ -17,7 +17,7 @@ struct Embedding
   Compose the text one event embeds under. The date joins the cue so
   a query about a period can find the events in it.
   """
-  fn event_text(
+  def event_text(
     name: String,
     kind: String,
     occurred_at: DateTime,
@@ -32,7 +32,7 @@ struct Embedding
   is logged, never surfaced, the same as `embed_observations`. The
   REST handler and the MCP tool share this function.
   """
-  fn embed_event(repo: Repo, embedder: Embedder, entity: Entity, event: Event)
+  def embed_event(repo: Repo, embedder: Embedder, entity: Entity, event: Event)
     text = event_text(
       entity.name,
       entity.kind,
@@ -55,7 +55,7 @@ struct Embedding
   the backfill picks the rows up later. The REST handlers and the MCP
   tools share this function.
   """
-  fn embed_observations(
+  def embed_observations(
     repo: Repo,
     embedder: Embedder,
     entity: Entity,
@@ -88,7 +88,7 @@ struct Embedding
   Embed `texts` and store each vector on the observation with the
   matching id. Return the number of updated rows.
   """
-  fn store_observations(
+  def store_observations(
     repo: Repo,
     embedder: Embedder,
     ids: List<Int>,
@@ -103,7 +103,7 @@ struct Embedding
   Embed `texts` and store each vector on the event with the matching
   id. Return the number of updated rows.
   """
-  fn store_events(
+  def store_events(
     repo: Repo,
     embedder: Embedder,
     ids: List<Int>,

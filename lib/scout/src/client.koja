@@ -60,7 +60,7 @@ struct Client
   Sends a DELETE request to the given URL. See `send` for the timeout
   and the errors.
   """
-  fn delete(
+  def delete(
     self,
     url: String,
     headers: Headers,
@@ -74,7 +74,7 @@ struct Client
   Sends a GET request to the given URL. See `send` for the timeout
   and the errors.
   """
-  fn get(self, url: String, timeout: Option<Duration> = Option.None)
+  def get(self, url: String, timeout: Option<Duration> = Option.None)
     -> Response ! Error
 
     try self.request(Method.Get, url, Headers.new(), "", timeout)
@@ -84,7 +84,7 @@ struct Client
   Sends a HEAD request to the given URL. The response has no body.
   See `send` for the timeout and the errors.
   """
-  fn head(self, url: String, timeout: Option<Duration> = Option.None)
+  def head(self, url: String, timeout: Option<Duration> = Option.None)
     -> Response ! Error
 
     try self.request(Method.Head, url, Headers.new(), "", timeout)
@@ -94,7 +94,7 @@ struct Client
   Sends an OPTIONS request to the given URL. See `send` for the
   timeout and the errors.
   """
-  fn options(self, url: String, timeout: Option<Duration> = Option.None)
+  def options(self, url: String, timeout: Option<Duration> = Option.None)
     -> Response ! Error
 
     try self.request(Method.Options, url, Headers.new(), "", timeout)
@@ -104,7 +104,7 @@ struct Client
   Sends a PATCH request to the given URL with a body. See `send` for
   the timeout and the errors.
   """
-  fn patch(
+  def patch(
     self,
     url: String,
     body: Binary | String,
@@ -119,7 +119,7 @@ struct Client
   Sends a POST request to the given URL with a body. See `send` for
   the timeout and the errors.
   """
-  fn post(
+  def post(
     self,
     url: String,
     body: Binary | String,
@@ -134,7 +134,7 @@ struct Client
   Sends a PUT request to the given URL with a body. See `send` for
   the timeout and the errors.
   """
-  fn put(
+  def put(
     self,
     url: String,
     body: Binary | String,
@@ -150,7 +150,7 @@ struct Client
   sent as its UTF-8 bytes. A URL that does not parse fails with
   `Error.InvalidUrl`. See `send` for the timeout and the errors.
   """
-  fn request(
+  def request(
     self,
     method: Method,
     url: String,
@@ -160,7 +160,7 @@ struct Client
   ) -> Response ! Error
 
     uri = URI.parse(url)
-      rescue e -> fail Error.InvalidUrl(uri_error_message(e, url))
+      rescue e -> fail Error.InvalidUrl(uri_error_message(e, url)) end
 
     message = Request{
       body: body_bytes(body),
@@ -189,7 +189,7 @@ struct Client
   A header `Connection: close` on the request closes the connection
   after the response.
   """
-  fn send(self, request: Request, timeout: Option<Duration> = Option.None)
+  def send(self, request: Request, timeout: Option<Duration> = Option.None)
     -> Response ! Error
 
     origin = try Origin.from_uri(request.uri)
@@ -211,7 +211,7 @@ struct Client
         end
 
         self.attempt(pool, origin, request, deadline, true)
-          rescue failure -> fail failure_error(failure)
+          rescue failure -> fail failure_error(failure) end
     end
   end
 
@@ -221,7 +221,7 @@ struct Client
   `max_header_bytes` is below 1, when `max_body_bytes` is negative, or
   when `connect_timeout`, `pool_timeout`, or `timeout` is zero.
   """
-  fn start(config: Config = Config{}) -> Client ! Error
+  def start(config: Config = Config{}) -> Client ! Error
     try check_config(config)
     Client{config: config, directory: spawn Directory.start(config)}
   end
@@ -233,7 +233,7 @@ struct Client
   client already stopped. Fails with `Error.Timeout` when the client
   does not stop in `timeout`.
   """
-  fn stop(self, timeout: Duration = Client.DEFAULT_STOP_TIMEOUT) ! Error
+  def stop(self, timeout: Duration = Client.DEFAULT_STOP_TIMEOUT) ! Error
     match self.directory.call(Directory.Msg.Stop, wait_ms(timeout))
       Result.Ok(_) -> ()
       Result.Err(CallError.Timeout) -> fail Error.Timeout
@@ -247,7 +247,7 @@ struct Client
   #
   # `Unanswered` comes back only for a connection that was used
   # before. A new connection that fails is `Final`.
-  priv fn attempt(
+  priv def attempt(
     self,
     pool: Pool<Slot>,
     origin: Origin,
@@ -256,7 +256,7 @@ struct Client
     fresh: Bool,
   ) -> Response ! Failure
 
-    lease = self.checkout(pool, deadline) rescue e -> fail Failure.Final(e)
+    lease = self.checkout(pool, deadline) rescue e -> fail Failure.Final(e) end
     reused = false
 
     connection =
@@ -313,18 +313,19 @@ struct Client
 
   # Borrows a slot. Waits for the shorter of `Config.pool_timeout`
   # and the time that the request has left.
-  priv fn checkout(self, pool: Pool<Slot>, deadline: Instant)
+  priv def checkout(self, pool: Pool<Slot>, deadline: Instant)
     -> Lease<Slot> ! Error
 
     left = try remaining(deadline)
     limit = self.config.pool_timeout
     wait = left.to_nanoseconds() < limit.to_nanoseconds() ? left : limit
 
-    pool.checkout(wait_ms(wait)) rescue e -> fail checkout_error(e, deadline)
+    pool.checkout(wait_ms(wait))
+      rescue e -> fail checkout_error(e, deadline) end
   end
 
   # Asks the directory for the pool of `origin`.
-  priv fn route(self, origin: Origin, deadline: Instant) -> Pool<Slot> ! Error
+  priv def route(self, origin: Origin, deadline: Instant) -> Pool<Slot> ! Error
     left = try remaining(deadline)
 
     match self.directory.call(Directory.Msg.Route(origin), wait_ms(left))
@@ -336,7 +337,7 @@ struct Client
   end
 end
 
-priv fn body_bytes(body: Binary | String) -> Binary
+priv def body_bytes(body: Binary | String) -> Binary
   match body
     bytes: Binary -> bytes
     text: String -> text.to_binary()
@@ -345,7 +346,7 @@ end
 
 # Fails with `Error.InvalidConfig` for a field that no client can run
 # with.
-priv fn check_config(config: Config) ! Error
+priv def check_config(config: Config) ! Error
   if config.pool_size < 1
     fail Error.InvalidConfig("pool_size must be at least 1")
   end
@@ -375,14 +376,14 @@ end
 # has no time left is `Error.Timeout`, not `Error.PoolTimeout`. The
 # pool stops only when the client stops, so a pool that is down is
 # `Error.Stopped`.
-priv fn checkout_error(e: PoolError, deadline: Instant) -> Error
+priv def checkout_error(e: PoolError, deadline: Instant) -> Error
   match e
     PoolError.Timeout -> past?(deadline) ? Error.Timeout : Error.PoolTimeout
     _ -> Error.Stopped
   end
 end
 
-priv fn failure_error(failure: Failure) -> Error
+priv def failure_error(failure: Failure) -> Error
   match failure
     Failure.Final(error) -> error
     Failure.Unanswered(error) -> error
@@ -391,7 +392,7 @@ end
 
 # Says whether a server can get the request two times with the same
 # effect as one time.
-priv fn idempotent?(method: Method) -> Bool
+priv def idempotent?(method: Method) -> Bool
   match method
     Method.Delete -> true
     Method.Get -> true
@@ -404,7 +405,7 @@ priv fn idempotent?(method: Method) -> Bool
   end
 end
 
-priv fn uri_error_message(error: URIError, url: String) -> String
+priv def uri_error_message(error: URIError, url: String) -> String
   match error
     URIError.InvalidPercentEncoding(part) ->
       "invalid percent encoding '#{part}' in URL: #{url}"
@@ -419,7 +420,7 @@ end
 
 # Returns `wait` in milliseconds for a `call`, and never less than
 # one.
-priv fn wait_ms(wait: Duration) -> Int
+priv def wait_ms(wait: Duration) -> Int
   ms = wait.to_milliseconds()
   ms < 1 ? 1 : ms
 end

@@ -17,7 +17,7 @@ struct Migrator
   Apply every pending migration in version order. Return the
   updated connection, or the first failure as `Error.Database`.
   """
-  fn run(conn: Connection) -> Connection ! Error
+  def run(conn: Connection) -> Connection ! Error
     conn = try exec(conn, """
       CREATE TABLE IF NOT EXISTS schema_migrations (
         version bigint PRIMARY KEY,
@@ -124,19 +124,19 @@ struct Migrator
       """}
   ]
 
-  priv fn applied_versions(conn: Connection) -> (Connection, List<Int>) ! Error
+  priv def applied_versions(conn: Connection) -> (Connection, List<Int>) ! Error
     (conn, outcome) = conn.query("SELECT version FROM schema_migrations")
     qr = try Database.Query.result(outcome)
     (conn, qr.rows.map(row -> Database.Row.int_at(row, 0)))
   end
 
-  priv fn exec(conn: Connection, sql: String) -> Connection ! Error
+  priv def exec(conn: Connection, sql: String) -> Connection ! Error
     (conn, outcome) = conn.query(sql)
     try Database.Query.done(outcome)
     conn
   end
 
-  priv fn record(conn: Connection, version: Int) -> Connection ! Error
+  priv def record(conn: Connection, version: Int) -> Connection ! Error
     (conn, outcome) = conn.execute(
       "INSERT INTO schema_migrations (version) VALUES ($1)",
       [Postgres.Value.int(version)],

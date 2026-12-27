@@ -15,7 +15,7 @@ struct MetaController
   @doc """
   Report that the server is up.
   """
-  fn health(self, c: Conn) -> Conn
+  def health(self, c: Conn) -> Conn
     body: JSONValue = ["status": "ok"]
     Render.json(c, Status.ok(), body)
   end
@@ -23,15 +23,15 @@ struct MetaController
   @doc """
   Fetch every entity and relation.
   """
-  fn graph(self, c: Conn) -> Conn
-    self.do_graph(c) rescue e -> Render.from_error(c, e)
+  def graph(self, c: Conn) -> Conn
+    self.do_graph(c) rescue e -> Render.from_error(c, e) end
   end
 
   @doc """
   Handle one MCP JSON-RPC message. A body that is not JSON gets the
   JSON-RPC parse error, not the REST error shape.
   """
-  fn mcp(self, c: Conn) -> Conn
+  def mcp(self, c: Conn) -> Conn
     match Params.body(c)
       Result.Err(_) ->
         Render.http(c, MCP.malformed())
@@ -45,7 +45,7 @@ struct MetaController
   Reject a `GET /mcp` request with a 405. The server has no SSE
   stream.
   """
-  fn mcp_stream_rejected(self, c: Conn) -> Conn
+  def mcp_stream_rejected(self, c: Conn) -> Conn
     Render.failure(
       c,
       Status.method_not_allowed(),
@@ -53,7 +53,7 @@ struct MetaController
     )
   end
 
-  priv fn do_graph(self, c: Conn) -> Conn ! Error
+  priv def do_graph(self, c: Conn) -> Conn ! Error
     entities = try EntityStore.all(self.repo)
     relations = try RelationStore.all(self.repo)
 

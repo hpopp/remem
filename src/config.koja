@@ -15,7 +15,7 @@ struct Config.Database
   @doc """
   Load the database settings from the environment.
   """
-  fn load -> Config.Database
+  def load -> Config.Database
     Config.Database{
       host: env_or("DB_HOST", "127.0.0.1"),
       name: env_or("DB_NAME", "remem"),
@@ -40,7 +40,7 @@ struct Config.GCP
   Load the Google Cloud settings from the environment. If
   `GCP_PROJECT_ID` is not set, return `None`.
   """
-  fn load -> Option<Config.GCP>
+  def load -> Option<Config.GCP>
     env_opt("GCP_PROJECT_ID").map(project_id -> Config.GCP{
       project_id: project_id,
       service_name: env_or("GCP_SERVICE_NAME", "remem"),
@@ -60,7 +60,7 @@ struct Config.Tracing
   @doc """
   Load the tracing settings from the environment.
   """
-  fn load -> Config.Tracing
+  def load -> Config.Tracing
     Config.Tracing{
       endpoint: env_opt("OTEL_EXPORTER_OTLP_ENDPOINT"),
       service_name: env_or("OTEL_SERVICE_NAME", "remem"),
@@ -91,7 +91,7 @@ struct Config
   Set `API_KEY` to require bearer auth on every route except
   `GET /health`. `LOG_LEVEL` is the floor, `info` by default.
   """
-  fn load -> Config
+  def load -> Config
     Config{
       api_key: env_opt("API_KEY"),
       database: Config.Database.load(),
@@ -104,22 +104,22 @@ struct Config
   end
 end
 
-priv fn env_int(key: String, fallback: Int) -> Int
+priv def env_int(key: String, fallback: Int) -> Int
   match System.get_env(key)
     Option.None -> fallback
-    Option.Some(value) -> value.to_int() rescue _ -> fallback
+    Option.Some(value) -> value.to_int() rescue _ -> fallback end
   end
 end
 
-priv fn env_level(key: String, fallback: Level) -> Level
+priv def env_level(key: String, fallback: Level) -> Level
   match System.get_env(key)
     Option.None -> fallback
-    Option.Some(value) -> Level.parse(value) rescue _ -> fallback
+    Option.Some(value) -> Level.parse(value) rescue _ -> fallback end
   end
 end
 
 # An unset or empty variable is `None`.
-priv fn env_opt(key: String) -> Option<String>
+priv def env_opt(key: String) -> Option<String>
   match System.get_env(key)
     Option.Some(value) -> value.empty?() ? Option.None : Option.Some(value)
     Option.None -> Option.None
@@ -127,7 +127,7 @@ priv fn env_opt(key: String) -> Option<String>
 end
 
 # An unset or empty variable is `fallback`.
-priv fn env_or(key: String, fallback: String) -> String
+priv def env_or(key: String, fallback: String) -> String
   match System.get_env(key)
     Option.Some(value) -> value.empty?() ? fallback : value
     Option.None -> fallback

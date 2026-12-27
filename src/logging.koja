@@ -8,7 +8,7 @@ struct Logging
   @doc """
   Build the log configuration for `settings`.
   """
-  fn config(settings: Config) -> Log.Config
+  def config(settings: Config) -> Log.Config
     handler =
       match settings.gcp
         Option.Some(gcp) ->

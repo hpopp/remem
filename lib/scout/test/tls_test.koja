@@ -23,9 +23,11 @@ test "two requests from two processes use one TLS connection"
   client = try require(Client.start(config))
   first = client.get("https://localhost:23320/a")
 
-  other = Task.async(fn () -> Result<Response, Error>
-    client.post("https://localhost:23320/b", "", Headers.new())
-  end)
+  other = Task.async(() -> client.post(
+    "https://localhost:23320/b",
+    "",
+    Headers.new(),
+  ))
 
   second = try require(Task.await(other))
   seen = try finish_server(listener, server)
@@ -99,14 +101,16 @@ test "a certificate that the client does not trust fails with a TLSError"
   end
 end
 
-priv fn test_certificate -> Certificate ! Test.Failure
+priv def test_certificate -> Certificate ! Test.Failure
   text = try require(File.read(TLS_TEST_CERT_PATH))
 
-  Certificate.parse(text) rescue e -> fail "parse cert fixture: #{e.message()}"
+  Certificate.parse(text)
+    rescue e -> fail "parse cert fixture: #{e.message()}" end
 end
 
-priv fn test_key -> PrivateKey ! Test.Failure
+priv def test_key -> PrivateKey ! Test.Failure
   text = try require(File.read(TLS_TEST_KEY_PATH))
 
-  PrivateKey.parse(text) rescue e -> fail "parse key fixture: #{e.message()}"
+  PrivateKey.parse(text)
+    rescue e -> fail "parse key fixture: #{e.message()}" end
 end

@@ -11,18 +11,18 @@ struct RelationController
   @doc """
   Create a relation between two entities.
   """
-  fn create(self, c: Conn) -> Conn
-    self.do_create(c) rescue e -> Render.from_error(c, e)
+  def create(self, c: Conn) -> Conn
+    self.do_create(c) rescue e -> Render.from_error(c, e) end
   end
 
   @doc """
   Delete a relation.
   """
-  fn delete(self, c: Conn) -> Conn
-    self.do_delete(c) rescue e -> Render.from_error(c, e)
+  def delete(self, c: Conn) -> Conn
+    self.do_delete(c) rescue e -> Render.from_error(c, e) end
   end
 
-  priv fn do_create(self, c: Conn) -> Conn ! Error
+  priv def do_create(self, c: Conn) -> Conn ! Error
     root = try Params.body(c)
     (from, to, kind) = try JsonUtil.parse_relation(root)
 
@@ -30,7 +30,7 @@ struct RelationController
     Render.json(c, Status.created(), relation)
   end
 
-  priv fn do_delete(self, c: Conn) -> Conn ! Error
+  priv def do_delete(self, c: Conn) -> Conn ! Error
     root = try Params.body(c)
     (from, to, kind) = try JsonUtil.parse_relation(root)
 

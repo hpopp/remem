@@ -16,7 +16,7 @@ struct Relation: JSON.Encoding
   @doc """
   Encode the relation as JSON.
   """
-  fn to_json(self) -> JSON.Value
+  def to_json(self) -> JSON.Value
     [
       "from": self.from,
       "to": self.to,
@@ -38,7 +38,7 @@ struct RelationStore
   `NotFound` when either entity is missing and `Duplicate` when the
   relation already exists.
   """
-  fn create(repo: Repo, from: String, to: String, kind: String)
+  def create(repo: Repo, from: String, to: String, kind: String)
     -> Relation ! Error
 
     result = try repo.query("""
@@ -70,7 +70,7 @@ struct RelationStore
   @doc """
   Delete a relation. Return `true` when a row was removed.
   """
-  fn remove(repo: Repo, from: String, to: String, kind: String) -> Bool ! Error
+  def remove(repo: Repo, from: String, to: String, kind: String) -> Bool ! Error
     changed = try repo.execute("""
       DELETE FROM relations r
       USING entities f, entities t
@@ -84,7 +84,7 @@ struct RelationStore
   @doc """
   Return every relation, oldest first, for `GET /graph`.
   """
-  fn all(repo: Repo) -> List<Relation> ! Error
+  def all(repo: Repo) -> List<Relation> ! Error
     result = try repo.query(select_sql() <> " ORDER BY r.id")
     try relations_from(result)
   end
@@ -92,7 +92,7 @@ struct RelationStore
   @doc """
   Return every relation touching the named entity, oldest first.
   """
-  fn for_entity(repo: Repo, name: String) -> List<Relation> ! Error
+  def for_entity(repo: Repo, name: String) -> List<Relation> ! Error
     result = try repo.query(
       select_sql() <> " WHERE f.name = $1 OR t.name = $1 ORDER BY r.id",
       [Value.string(name)],
@@ -104,7 +104,7 @@ struct RelationStore
   # Tells the two silent outcomes of `create` apart and always fails.
   # `NotFound` (404) when fewer entities exist than the relation
   # names, otherwise `Duplicate` (409).
-  priv fn conflict(repo: Repo, from: String, to: String, kind: String)
+  priv def conflict(repo: Repo, from: String, to: String, kind: String)
     -> Relation ! Error
 
     result = try repo.query(
@@ -126,7 +126,7 @@ struct RelationStore
 
   # Row mapping can fail on an unreadable timestamp, so this loops
   # with `try` instead of mapping.
-  priv fn relations_from(result: QueryResult) -> List<Relation> ! Error
+  priv def relations_from(result: QueryResult) -> List<Relation> ! Error
     relations: List<Relation> = List.new()
 
     for row in result.rows
@@ -136,7 +136,7 @@ struct RelationStore
     relations
   end
 
-  priv fn row_to_relation(row: List<Value>) -> Relation ! Error
+  priv def row_to_relation(row: List<Value>) -> Relation ! Error
     Relation{
       created_at: try Database.Row.time(Database.Row.text_at(row, 3)),
       from: Database.Row.text_at(row, 0),
@@ -146,7 +146,7 @@ struct RelationStore
     }
   end
 
-  priv fn select_sql -> String
+  priv def select_sql -> String
     """
     SELECT f.name, t.name, r.type, r.created_at::text, r.updated_at::text
     FROM relations r

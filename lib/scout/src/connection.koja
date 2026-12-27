@@ -44,7 +44,7 @@ priv const READ_SIZE: Int = 8192
 
 # Says whether the response to a request with `method` has no body,
 # whatever its headers declare.
-priv fn bodiless?(method: Method, status: Status) -> Bool
+priv def bodiless?(method: Method, status: Status) -> Bool
   code = status.code
 
   method == Method.Head or (code >= 100 and code < 200) or code == 204
@@ -52,7 +52,7 @@ priv fn bodiless?(method: Method, status: Status) -> Bool
 end
 
 # Closes the connection that a slot holds.
-priv fn close_slot(slot: Slot)
+priv def close_slot(slot: Slot)
   match slot.connection
     Option.Some(connection) -> discard(connection.socket)
     Option.None -> ()
@@ -61,7 +61,7 @@ end
 
 # Says whether the headers ask to close the connection after the
 # message.
-priv fn closes?(headers: Headers) -> Bool
+priv def closes?(headers: Headers) -> Bool
   for value in headers.get_all("Connection")
     for token in value.split(",")
       if token.trim().downcase() == "close"
@@ -75,7 +75,7 @@ end
 
 # Maps a connect that failed. A connect that timed out is
 # `Error.Timeout` when the request has no time left.
-priv fn connect_cause(e: SocketError, deadline: Instant) -> Error
+priv def connect_cause(e: SocketError, deadline: Instant) -> Error
   if e == SocketError.TimedOut and past?(deadline)
     return Error.Timeout
   end
@@ -85,7 +85,7 @@ end
 
 # Returns the time left for a connect or a handshake. `limit` is the
 # earlier of the connect limit and the request deadline.
-priv fn connect_wait(limit: Instant, deadline: Instant) -> Duration ! Error
+priv def connect_wait(limit: Instant, deadline: Instant) -> Duration ! Error
   match remaining(limit)
     Result.Ok(left) ->
       left
@@ -101,14 +101,14 @@ end
 
 # Closes a socket that its owner is done with. A failed close changes
 # nothing.
-priv fn discard(socket: TCPSocket)
+priv def discard(socket: TCPSocket)
   match socket.close()
     _ -> ()
   end
 end
 
 # Returns `Unanswered` when no byte of a response has arrived.
-priv fn early_or_final(error: Error, received: Int) -> Failure
+priv def early_or_final(error: Error, received: Int) -> Failure
   if received == 0
     return Failure.Unanswered(error)
   end
@@ -116,7 +116,7 @@ priv fn early_or_final(error: Error, received: Int) -> Failure
   Failure.Final(error)
 end
 
-priv fn earlier(left: Instant, right: Instant) -> Instant
+priv def earlier(left: Instant, right: Instant) -> Instant
   left.nanoseconds < right.nanoseconds ? left : right
 end
 
@@ -124,7 +124,7 @@ end
 # response and `true` when the connection can serve another request.
 #
 # The caller closes the connection after a failure.
-priv fn exchange(
+priv def exchange(
   connection: Connection,
   request: Request,
   config: Config,
@@ -132,13 +132,13 @@ priv fn exchange(
 ) -> (Response, Bool) ! Failure
 
   socket = connection.socket
-  wait = remaining(deadline) rescue e -> fail Failure.Final(e)
+  wait = remaining(deadline) rescue e -> fail Failure.Final(e) end
 
   socket.write_all(
     request.serialize(),
     WriterOptions{timeout: Option.Some(wait)},
   )
-    rescue e -> fail write_failure(e)
+    rescue e -> fail write_failure(e) end
 
   body: Binary = <<>>
   closed = false
@@ -152,7 +152,7 @@ priv fn exchange(
 
   while not complete
     (parser, event) = parser.next()
-      rescue e -> fail early_or_final(Error.Parse(e), received)
+      rescue e -> fail early_or_final(Error.Parse(e), received) end
 
     match event
       # A response after an interim response replaces it.
@@ -174,13 +174,13 @@ priv fn exchange(
         complete = true
 
       Option.None ->
-        wait = remaining(deadline) rescue e -> fail Failure.Final(e)
+        wait = remaining(deadline) rescue e -> fail Failure.Final(e) end
 
         chunk = socket.read(
           READ_SIZE,
           ReaderOptions{timeout: Option.Some(wait)},
         )
-          rescue e -> fail read_failure(e, received)
+          rescue e -> fail read_failure(e, received) end
 
         if chunk.byte_size() == 0
           closed = true
@@ -204,13 +204,13 @@ priv fn exchange(
 end
 
 # Says whether `connection` has been idle for `limit` or longer.
-priv fn expired?(connection: Connection, limit: Duration) -> Bool
+priv def expired?(connection: Connection, limit: Duration) -> Bool
   connection.idle_since.elapsed().to_nanoseconds() >= limit.to_nanoseconds()
 end
 
 # Maps a TLS handshake that failed. A handshake that timed out is
 # `Error.Timeout` when the request has no time left.
-priv fn handshake_cause(e: IOError | TLSError, deadline: Instant) -> Error
+priv def handshake_cause(e: IOError | TLSError, deadline: Instant) -> Error
   match e
     io_error: IOError ->
       if io_error == IOError.TimedOut and past?(deadline)
@@ -227,14 +227,14 @@ end
 # Connects to `origin`, turns `TCP_NODELAY` on, and starts TLS when
 # the origin asks for it. `Config.connect_timeout` bounds the connect
 # and the handshake together.
-priv fn open(origin: Origin, config: Config, deadline: Instant)
+priv def open(origin: Origin, config: Config, deadline: Instant)
   -> Connection ! Error
 
   limit = earlier(Instant.now().plus(config.connect_timeout), deadline)
   wait = try connect_wait(limit, deadline)
 
   plain = TCPSocket.connect(origin.host, origin.port, Option.Some(wait))
-    rescue e -> fail connect_cause(e, deadline)
+    rescue e -> fail connect_cause(e, deadline) end
 
   socket =
     match plain.set_nodelay(true)
@@ -273,13 +273,13 @@ priv fn open(origin: Origin, config: Config, deadline: Instant)
   end
 end
 
-priv fn past?(deadline: Instant) -> Bool
+priv def past?(deadline: Instant) -> Bool
   Instant.now().nanoseconds >= deadline.nanoseconds
 end
 
 # Maps a read that failed. Every read waits for the time that the
 # request has left, so a read that timed out is `Error.Timeout`.
-priv fn read_failure(e: IOError | TLSError, received: Int) -> Failure
+priv def read_failure(e: IOError | TLSError, received: Int) -> Failure
   match e
     io_error: IOError ->
       if io_error == IOError.TimedOut
@@ -295,7 +295,7 @@ end
 
 # Returns the time left before `deadline`. Fails with `Error.Timeout`
 # when the deadline has passed.
-priv fn remaining(deadline: Instant) -> Duration ! Error
+priv def remaining(deadline: Instant) -> Duration ! Error
   now = Instant.now()
 
   if now.nanoseconds >= deadline.nanoseconds
@@ -307,7 +307,7 @@ end
 
 # Says whether a response declares a body that is larger than
 # `limit`, so the client rejects the body before its bytes arrive.
-priv fn too_large?(method: Method, response: Response, limit: Int) -> Bool
+priv def too_large?(method: Method, response: Response, limit: Int) -> Bool
   if bodiless?(method, response.status)
     return false
   end
@@ -320,7 +320,7 @@ end
 
 # Maps a write that failed. No byte of a response has arrived at that
 # point, so every failure but a timeout is `Unanswered`.
-priv fn write_failure(e: IOError | TLSError) -> Failure
+priv def write_failure(e: IOError | TLSError) -> Failure
   match e
     io_error: IOError ->
       if io_error == IOError.TimedOut

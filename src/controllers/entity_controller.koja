@@ -15,60 +15,60 @@ struct EntityController
   @doc """
   Fetch a list of entities.
   """
-  fn list(self, c: Conn) -> Conn
-    self.do_list(c) rescue e -> Render.from_error(c, e)
+  def list(self, c: Conn) -> Conn
+    self.do_list(c) rescue e -> Render.from_error(c, e) end
   end
 
   @doc """
   Fetch one entity.
   """
-  fn show(self, c: Conn) -> Conn
-    self.do_show(c) rescue e -> Render.from_error(c, e)
+  def show(self, c: Conn) -> Conn
+    self.do_show(c) rescue e -> Render.from_error(c, e) end
   end
 
   @doc """
   Create an entity.
   """
-  fn create(self, c: Conn) -> Conn
-    self.do_create(c) rescue e -> Render.from_error(c, e)
+  def create(self, c: Conn) -> Conn
+    self.do_create(c) rescue e -> Render.from_error(c, e) end
   end
 
   @doc """
   Rename an entity.
   """
-  fn rename(self, c: Conn) -> Conn
-    self.do_rename(c) rescue e -> Render.from_error(c, e)
+  def rename(self, c: Conn) -> Conn
+    self.do_rename(c) rescue e -> Render.from_error(c, e) end
   end
 
   @doc """
   Merge two entities.
   """
-  fn merge(self, c: Conn) -> Conn
-    self.do_merge(c) rescue e -> Render.from_error(c, e)
+  def merge(self, c: Conn) -> Conn
+    self.do_merge(c) rescue e -> Render.from_error(c, e) end
   end
 
   @doc """
   Delete an entity.
   """
-  fn delete(self, c: Conn) -> Conn
-    self.do_delete(c) rescue e -> Render.from_error(c, e)
+  def delete(self, c: Conn) -> Conn
+    self.do_delete(c) rescue e -> Render.from_error(c, e) end
   end
 
   @doc """
   Add observations to an entity.
   """
-  fn add_observations(self, c: Conn) -> Conn
-    self.do_add_observations(c) rescue e -> Render.from_error(c, e)
+  def add_observations(self, c: Conn) -> Conn
+    self.do_add_observations(c) rescue e -> Render.from_error(c, e) end
   end
 
   @doc """
   Remove observations from an entity.
   """
-  fn remove_observations(self, c: Conn) -> Conn
-    self.do_remove_observations(c) rescue e -> Render.from_error(c, e)
+  def remove_observations(self, c: Conn) -> Conn
+    self.do_remove_observations(c) rescue e -> Render.from_error(c, e) end
   end
 
-  priv fn do_list(self, c: Conn) -> Conn ! Error
+  priv def do_list(self, c: Conn) -> Conn ! Error
     (limit, offset) = try Params.page(c)
     summaries = try EntityStore.summaries(self.repo, limit, offset)
 
@@ -76,7 +76,7 @@ struct EntityController
     Render.json(c, Status.ok(), body)
   end
 
-  priv fn do_show(self, c: Conn) -> Conn ! Error
+  priv def do_show(self, c: Conn) -> Conn ! Error
     name = Params.name(c)
     entity = try EntityStore.required(EntityStore.find(self.repo, name), name)
     relations = try RelationStore.for_entity(self.repo, name)
@@ -94,7 +94,7 @@ struct EntityController
     Render.json(c, Status.ok(), body)
   end
 
-  priv fn do_create(self, c: Conn) -> Conn ! Error
+  priv def do_create(self, c: Conn) -> Conn ! Error
     root = try Params.body(c)
     (name, kind, observations) = try JsonUtil.parse_entity(root)
     observations = JsonUtil.distinct(observations)
@@ -112,7 +112,7 @@ struct EntityController
     Render.json(c, Status.created(), entity)
   end
 
-  priv fn do_rename(self, c: Conn) -> Conn ! Error
+  priv def do_rename(self, c: Conn) -> Conn ! Error
     name = Params.name(c)
     root = try Params.body(c)
     new_name = try JsonUtil.parse_string_field(root, "name")
@@ -124,7 +124,7 @@ struct EntityController
     Render.json(c, Status.ok(), entity)
   end
 
-  priv fn do_merge(self, c: Conn) -> Conn ! Error
+  priv def do_merge(self, c: Conn) -> Conn ! Error
     source = Params.name(c)
     root = try Params.body(c)
     into = try JsonUtil.parse_string_field(root, "into")
@@ -133,7 +133,7 @@ struct EntityController
     Render.json(c, Status.ok(), entity)
   end
 
-  priv fn do_delete(self, c: Conn) -> Conn ! Error
+  priv def do_delete(self, c: Conn) -> Conn ! Error
     name = Params.name(c)
     deleted = try EntityStore.remove(self.repo, name)
 
@@ -144,7 +144,7 @@ struct EntityController
     Render.no_content(c)
   end
 
-  priv fn do_add_observations(self, c: Conn) -> Conn ! Error
+  priv def do_add_observations(self, c: Conn) -> Conn ! Error
     name = Params.name(c)
     root = try Params.body(c)
     observations = JsonUtil.distinct(try JsonUtil.parse_observations(root))
@@ -158,7 +158,7 @@ struct EntityController
     Render.json(c, Status.ok(), entity)
   end
 
-  priv fn do_remove_observations(self, c: Conn) -> Conn ! Error
+  priv def do_remove_observations(self, c: Conn) -> Conn ! Error
     name = Params.name(c)
     root = try Params.body(c)
     observations = JsonUtil.distinct(try JsonUtil.parse_observations(root))

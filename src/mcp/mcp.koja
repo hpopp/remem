@@ -43,7 +43,7 @@ struct MCP
   A `tools/call` runs in its own span under the calling process's
   context and logs through the calling process's `Log` configuration.
   """
-  fn handle(root: JSONValue, repo: Repo, embedder: Embedder) -> Response
+  def handle(root: JSONValue, repo: Repo, embedder: Embedder) -> Response
     method =
       match JSON.get(root, "method")
         Option.Some(text: String) -> text
@@ -69,14 +69,14 @@ struct MCP
   Build the JSON-RPC parse error that answers a body that is not
   JSON. The caller decodes the body, so `handle` never sees one.
   """
-  fn malformed -> Response
+  def malformed -> Response
     RPC.error(JSON.NULL, -32700, "malformed JSON-RPC message")
   end
 
   # Names the tool in the log and the trace, then dispatches it. The
   # embedder's request nests under the tool span through the process
   # context.
-  priv fn call_tool(
+  priv def call_tool(
     root: JSONValue,
     id: JSONValue,
     repo: Repo,
@@ -96,13 +96,13 @@ struct MCP
     # The access log only shows POST /mcp, so name the tool here.
     Log.info("MCP tools/call #{name}.")
 
-    Trace.span("tools/call", fn (span: Trace.Span) -> Response
+    Trace.span("tools/call", fn (span: Trace.Span) ->
         span.attribute("mcp.tool", Attribute.from(name))
         dispatch_tool(name, arguments, id, repo, embedder)
       end)
   end
 
-  priv fn dispatch_tool(
+  priv def dispatch_tool(
     name: String,
     arguments: JSONValue,
     id: JSONValue,
@@ -158,7 +158,7 @@ struct MCP
     end
   end
 
-  priv fn initialize_result -> JSONValue
+  priv def initialize_result -> JSONValue
     [
       "protocolVersion": MCP.PROTOCOL_VERSION,
       "capabilities": ["tools": [:]],
@@ -166,7 +166,7 @@ struct MCP
     ]
   end
 
-  priv fn tools_result -> JSONValue
+  priv def tools_result -> JSONValue
     ["tools": ToolCatalog.tools()]
   end
 end
